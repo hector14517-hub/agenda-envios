@@ -1,0 +1,38 @@
+name: Compilar app
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Descomprimir proyecto
+        run: unzip -o proyecto.zip -d src
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Llave de firma
+        run: echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/ks.jks"
+        env:
+          KS_B64: ${{ secrets.KS_B64 }}
+      - name: Compilar
+        working-directory: src
+        run: gradle assembleRelease --no-daemon --stacktrace
+        env:
+          KS_FILE: ${{ runner.temp }}/ks.jks
+          KS_PASS: 5eZhsqIhecYtpRLpvjUR2vn8
+      - run: cp src/app/build/outputs/apk/release/app-release.apk AgendaEnvios.apk
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ github.run_number }}
+          name: Versión ${{ github.run_number }}
+          files: AgendaEnvios.apk
+          make_latest: true
