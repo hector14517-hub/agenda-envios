@@ -93,6 +93,7 @@ Si a esa hora el teléfono estaba **apagado**, al encenderlo la app manda los pe
 3. No toques el teléfono mientras WhatsApp se abre y se cierra solo.
 4. Al terminar te llega una notificación: «Recordatorios enviados: X de X».
 5. En la tarjeta **Actividad** verás a quién se envió y, más tarde, quién confirmó.
+6. Si un paciente responde **NO**, te llega un aviso en el teléfono para que te comuniques con él y busquen otro horario.
 
 ---
 

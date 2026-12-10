@@ -51,6 +51,7 @@ class RespuestasService : NotificationListenerService() {
         Thread {
             try {
                 val notas = mutableListOf<String>()
+                val cambios = mutableListOf<String>() // pacientes que respondieron NO
                 Drive.modificar(this) { d ->
                     var cambio = false
                     for ((titulo, texto) in lote) {
@@ -64,10 +65,19 @@ class RespuestasService : NotificationListenerService() {
                         val p = Agenda.pac(d, Agenda.str(c, "pid"))
                         notas += (if (est == "Confirmada") "Confirmó: " else "Pidió cambio: ") +
                             Agenda.str(p ?: c, "nombre") + " (" + Agenda.str(c, "fecha") + ")"
+                        if (est == "Reagendar") {
+                            val f = Agenda.str(c, "fecha")
+                            cambios += Agenda.str(p ?: c, "nombre") + " (cita del " + Agenda.DIAS[Agenda.dowJs(f)] + " " +
+                                f.takeLast(2).trimStart('0') + ", " + Agenda.horaTxt(Agenda.str(c, "hora")) + ")"
+                        }
                     }
                     cambio
                 }
                 notas.forEach { Util.log(this, it) }
+                // Aviso inmediato: quien responde NO necesita que el psicólogo lo contacte.
+                if (cambios.isNotEmpty()) Util.avisar(this,
+                    if (cambios.size == 1) "Un paciente pidió cambiar su cita" else "${cambios.size} pacientes pidieron cambiar su cita",
+                    cambios.joinToString("\n") + "\nComunícate para buscar otro horario.", 3)
             } catch (e: Exception) {
                 Util.log(this, "No pude anotar respuestas: " + (e.message ?: e.toString()))
                 synchronized(cola) { cola.addAll(0, lote) }
