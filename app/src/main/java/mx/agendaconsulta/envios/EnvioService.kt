@@ -62,7 +62,8 @@ class EnvioService : AccessibilityService() {
         if (n.performAction(AccessibilityNodeInfo.ACTION_CLICK)) { esperando = false; listo = true }
     }
 
-    private fun enviarUno(pkg: String, it: Agenda.Item): Boolean {
+    /** espera: cuánto esperar a que aparezca el botón «Enviar» (más la primera vez: WhatsApp puede tardar en abrir). */
+    private fun enviarUno(pkg: String, it: Agenda.Item, espera: Long = 20_000L): Boolean {
         listo = false; esperando = true
         val uri = Uri.parse("whatsapp://send?phone=" + it.tel + "&text=" + Uri.encode(it.texto))
         main.post {
@@ -70,7 +71,7 @@ class EnvioService : AccessibilityService() {
             catch (e: Exception) { esperando = false }
         }
         val t0 = System.currentTimeMillis()
-        while (esperando && System.currentTimeMillis() - t0 < 20000) { Thread.sleep(500); main.post { intentarEnviar() } }
+        while (esperando && System.currentTimeMillis() - t0 < espera) { Thread.sleep(500); main.post { intentarEnviar() } }
         esperando = false
         if (!listo) main.post { performGlobalAction(GLOBAL_ACTION_BACK) } // cierra avisos de WhatsApp (p. ej. número sin WhatsApp)
         return listo
@@ -118,7 +119,7 @@ class EnvioService : AccessibilityService() {
             try {
                 val pkg = Util.paqueteWA(this) ?: throw Exception("No encontré WhatsApp en este teléfono")
                 val texto = "✅ Mensaje de prueba de Agenda Envíos. Si te llegó, los recordatorios a tus pacientes funcionarán igual."
-                val ok = enviarUno(pkg, Agenda.Item("prueba", "Prueba", tel, texto, Agenda.hoy(), "00:00"))
+                val ok = enviarUno(pkg, Agenda.Item("prueba", "Prueba", tel, texto, Agenda.hoy(), "00:00"), 35_000L)
                 main.post { performGlobalAction(GLOBAL_ACTION_HOME) }
                 Util.log(this, if (ok) "Mensaje de prueba enviado" else "No se pudo enviar el mensaje de prueba")
                 Util.avisar(this, if (ok) "¡Funciona! Mensaje de prueba enviado" else "No se pudo enviar el mensaje de prueba",
@@ -207,7 +208,7 @@ class EnvioService : AccessibilityService() {
                     if (kg.isKeyguardLocked) { bloqueado = true; break }
                     // Si la tanda se alarga más allá de las 9 pm, el resto se deja para las 8 am.
                     if (origen != "manual" && !Programador.horaPermitida()) { fueraHorario = true; break }
-                    if (enviarUno(pkg, it)) {
+                    if (enviarUno(pkg, it, if (i == 0) 35_000L else 20_000L)) {
                         ok += it.citaId; fallasSeguidas = 0; Limites.contar(this)
                         EnviadosLocal.agregar(this, it.citaId) // por si luego falla el internet
                         Util.log(this, "Enviado: ${it.nombre} (${it.fecha} ${it.hora})")
