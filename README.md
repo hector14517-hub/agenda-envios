@@ -4,6 +4,7 @@ App Android que manda por WhatsApp los recordatorios de las citas de **Agenda de
 
 - 📘 **¿Vas a instalarla?** Sigue la [Guía de instalación](GUIA_INSTALACION.md).
 - 🧪 Lista de revisión para la [prueba piloto](PRUEBA_PILOTO.md).
+- 📝 [Ideas pendientes](IDEAS_PENDIENTES.md) para las siguientes versiones.
 - ✅ [Cómo aprobar los cambios y estrenar la nueva versión](COMO_APROBAR_CAMBIOS.md) (para el dueño del proyecto).
 - ⬇️ La versión más reciente está en [Releases](../../releases/latest) (archivo `AgendaEnvios.apk`).
 
