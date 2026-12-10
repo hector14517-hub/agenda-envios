@@ -245,6 +245,7 @@ class MainActivity : Activity() {
     private fun confirmar(alcance: String) {
         val s = EnvioService.inst
         if (s == null) { Toast.makeText(this, "Primero activa el paso 3 «Enviar mensajes»", Toast.LENGTH_LONG).show(); return }
+        if (EnvioService.ocupado) { Toast.makeText(this, "Ya se están enviando recordatorios. Espera a que termine (te llegará un aviso).", Toast.LENGTH_LONG).show(); return }
         AlertDialog.Builder(this).setTitle("¿Mandar ahora?")
             .setMessage("Se abrirá WhatsApp y se enviarán solos los recordatorios " + (if (alcance == "manana") "de mañana" else "de los próximos 7 días") + " que todavía no se han mandado. No toques el teléfono mientras termina (puede tardar unos minutos: hay una pausa entre cada mensaje para cuidar tu número).")
             .setPositiveButton("Sí, mandar") { _, _ -> s.ronda(alcance, "manual") }
