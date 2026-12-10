@@ -10,8 +10,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Descomprimir proyecto
-        run: unzip -o proyecto.zip -d src
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -23,13 +21,20 @@ jobs:
         run: echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/ks.jks"
         env:
           KS_B64: ${{ secrets.KS_B64 }}
+      - name: Revisar que exista el secreto KS_PASS
+        run: |
+          if [ -z "$KS_PASS" ]; then
+            echo "::error::Falta el secreto KS_PASS. Créalo en Settings → Secrets and variables → Actions."
+            exit 1
+          fi
+        env:
+          KS_PASS: ${{ secrets.KS_PASS }}
       - name: Compilar
-        working-directory: src
         run: gradle assembleRelease --no-daemon --stacktrace
         env:
           KS_FILE: ${{ runner.temp }}/ks.jks
-          KS_PASS: 5eZhsqIhecYtpRLpvjUR2vn8
-      - run: cp src/app/build/outputs/apk/release/app-release.apk AgendaEnvios.apk
+          KS_PASS: ${{ secrets.KS_PASS }}
+      - run: cp app/build/outputs/apk/release/app-release.apk AgendaEnvios.apk
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ github.run_number }}

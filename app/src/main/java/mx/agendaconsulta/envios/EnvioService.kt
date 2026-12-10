@@ -1,0 +1,136 @@
+package mx.agendaconsulta.envios
+
+import android.accessibilityservice.AccessibilityService
+import android.app.KeyguardManager
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+
+/** Abre WhatsApp con cada recordatorio ya escrito y oprime «Enviar». */
+class EnvioService : AccessibilityService() {
+    companion object {
+        @Volatile var inst: EnvioService? = null
+        @Volatile var ocupado = false
+        private val WA = setOf("com.whatsapp", "com.whatsapp.w4b")
+    }
+
+    private val main = Handler(Looper.getMainLooper())
+    @Volatile private var esperando = false
+    @Volatile private var listo = false
+    private var pendiente: String? = null
+    private var desbloqueo: BroadcastReceiver? = null
+
+    override fun onServiceConnected() { inst = this; Util.log(this, "Permiso «Enviar mensajes» activo") }
+    override fun onDestroy() { inst = null; quitarEspera(); super.onDestroy() }
+    override fun onInterrupt() {}
+
+    override fun onAccessibilityEvent(e: AccessibilityEvent?) {
+        if (esperando && WA.contains(e?.packageName?.toString() ?: "")) intentarEnviar()
+    }
+
+    private fun buscarBoton(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+        for (pkg in WA) root.findAccessibilityNodeInfosByViewId("$pkg:id/send")?.firstOrNull { it.isVisibleToUser }?.let { return it }
+        for (t in listOf("Enviar", "Send")) root.findAccessibilityNodeInfosByText(t)?.firstOrNull {
+            it.isVisibleToUser && (it.contentDescription?.toString().equals(t, true))
+        }?.let { return it }
+        return null
+    }
+
+    private fun intentarEnviar() {
+        if (!esperando) return
+        val root = rootInActiveWindow ?: return
+        if (!WA.contains(root.packageName?.toString() ?: "")) return
+        var n = buscarBoton(root) ?: return
+        while (!n.isClickable && n.parent != null) n = n.parent
+        if (n.performAction(AccessibilityNodeInfo.ACTION_CLICK)) { esperando = false; listo = true }
+    }
+
+    private fun enviarUno(pkg: String, it: Agenda.Item): Boolean {
+        listo = false; esperando = true
+        val uri = Uri.parse("whatsapp://send?phone=" + it.tel + "&text=" + Uri.encode(it.texto))
+        main.post {
+            try { startActivity(Intent(Intent.ACTION_VIEW, uri).setPackage(pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)) }
+            catch (e: Exception) { esperando = false }
+        }
+        val t0 = System.currentTimeMillis()
+        while (esperando && System.currentTimeMillis() - t0 < 20000) { Thread.sleep(500); main.post { intentarEnviar() } }
+        esperando = false
+        if (!listo) main.post { performGlobalAction(GLOBAL_ACTION_BACK) } // cierra avisos de WhatsApp (p. ej. número sin WhatsApp)
+        return listo
+    }
+
+    private fun quitarEspera() { desbloqueo?.let { try { unregisterReceiver(it) } catch (e: Exception) {} }; desbloqueo = null }
+
+    private fun esperarDesbloqueo(alcance: String, n: Int) {
+        pendiente = alcance
+        Util.avisar(this, "Tienes $n recordatorios listos", "Desbloquea tu teléfono y se enviarán solos.", 2)
+        Util.log(this, "Esperando a que desbloquees el teléfono para enviar $n recordatorios")
+        if (desbloqueo == null) {
+            desbloqueo = object : BroadcastReceiver() {
+                override fun onReceive(c: Context, i: Intent) {
+                    val a = pendiente ?: return
+                    pendiente = null; quitarEspera()
+                    main.postDelayed({ ronda(a, "al desbloquear") }, 1500)
+                }
+            }
+            val f = IntentFilter(Intent.ACTION_USER_PRESENT)
+            if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(desbloqueo, f, Context.RECEIVER_EXPORTED)
+            else registerReceiver(desbloqueo, f)
+        }
+    }
+
+    /** alcance: "semana" (7 días siguientes) o "manana". */
+    fun ronda(alcance: String, origen: String) {
+        if (ocupado) return
+        ocupado = true
+        Thread {
+            val pm = getSystemService(PowerManager::class.java)
+            @Suppress("DEPRECATION")
+            val wl = pm.newWakeLock(PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP, "agenda:envio")
+            try {
+                val (desde, hasta) = Util.rango(alcance)
+                var lista = emptyList<Agenda.Item>()
+                var errLic: String? = null
+                Drive.modificar(this) { d ->
+                    errLic = Agenda.licencia(d)
+                    val n = if (errLic == null) Agenda.generar(d, desde, hasta) else 0
+                    lista = Agenda.pendientes(d, desde, hasta)
+                    n > 0
+                }
+                errLic?.let { throw Exception(it) }
+                if (lista.isEmpty()) { Util.log(this, "Sin recordatorios pendientes ($origen)"); return@Thread }
+                val pkg = Util.paqueteWA(this) ?: throw Exception("No encontré WhatsApp en este teléfono")
+                wl.acquire(10 * 60 * 1000L)
+                Thread.sleep(800)
+                if (getSystemService(KeyguardManager::class.java).isKeyguardLocked) {
+                    main.post { esperarDesbloqueo(alcance, lista.size) }
+                    return@Thread
+                }
+                val ok = mutableListOf<String>(); val fallas = mutableListOf<String>()
+                for (it in lista) {
+                    if (enviarUno(pkg, it)) { ok += it.citaId; Util.log(this, "Enviado: ${it.nombre} (${it.fecha} ${it.hora})") }
+                    else { fallas += it.nombre; Util.log(this, "No se pudo enviar: ${it.nombre}") }
+                    Thread.sleep(2500)
+                }
+                main.post { performGlobalAction(GLOBAL_ACTION_HOME) }
+                if (ok.isNotEmpty()) Drive.modificar(this) { d -> Agenda.marcarEnviadas(d, ok); true }
+                Util.avisar(this, "Recordatorios enviados: ${ok.size} de ${lista.size}",
+                    if (fallas.isEmpty()) "Todo listo. Las respuestas SÍ/NO se anotarán solas en tu agenda."
+                    else "No se pudo enviar a: " + fallas.joinToString(", ") + ". Revisa sus números.")
+            } catch (e: Exception) {
+                Util.log(this, "Error: " + (e.message ?: e.toString()))
+                Util.avisar(this, "No se enviaron tus recordatorios", e.message ?: "Error desconocido")
+            } finally {
+                if (wl.isHeld) wl.release()
+                ocupado = false
+            }
+        }.start()
+    }
+}

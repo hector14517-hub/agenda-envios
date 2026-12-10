@@ -1,0 +1,216 @@
+package mx.agendaconsulta.envios
+
+import android.Manifest
+import android.app.Activity
+import android.app.AlertDialog
+import android.app.TimePickerDialog
+import android.content.ComponentName
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.PowerManager
+import android.provider.Settings
+import android.view.Gravity
+import android.view.View
+import android.widget.Button
+import android.widget.CheckBox
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
+import com.google.android.gms.auth.api.identity.Identity
+import java.util.Calendar
+
+class MainActivity : Activity() {
+    private val VERDE = Color.parseColor("#2f6f73")
+    private lateinit var raiz: LinearLayout
+    private val dp get() = resources.displayMetrics.density
+
+    override fun onCreate(b: Bundle?) {
+        super.onCreate(b)
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 5)
+        Programador.programar(this)
+    }
+
+    override fun onResume() { super.onResume(); pintar() }
+
+    // ---------- piezas de la pantalla ----------
+    private fun px(v: Int) = (v * dp).toInt()
+    private fun texto(t: CharSequence, tam: Float = 16f, negrita: Boolean = false, color: Int = Color.parseColor("#1d2330")) =
+        TextView(this).apply { text = t; textSize = tam; setTextColor(color); if (negrita) setTypeface(null, Typeface.BOLD); setPadding(0, px(3), 0, px(3)) }
+    private fun boton(t: String, principal: Boolean = true, accion: () -> Unit) = Button(this).apply {
+        text = t; isAllCaps = false; textSize = 16f
+        if (principal) { setTextColor(Color.WHITE); background = GradientDrawable().apply { setColor(VERDE); cornerRadius = px(10).toFloat() } }
+        setOnClickListener { accion() }
+        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(8) }
+    }
+    private fun tarjeta(titulo: String, ok: Boolean?, vararg hijos: View) {
+        val c = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(px(16), px(14), px(16), px(14))
+            background = GradientDrawable().apply { setColor(Color.WHITE); cornerRadius = px(12).toFloat(); setStroke(px(1), Color.parseColor("#e3e6ec")) }
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = px(12) }
+        }
+        val marca = when (ok) { true -> "✅ "; false -> "⚠️ "; null -> "" }
+        c.addView(texto(marca + titulo, 17f, true))
+        hijos.forEach { c.addView(it) }
+        raiz.addView(c)
+    }
+
+    // ---------- estado de permisos ----------
+    private fun leeNotificaciones() = Settings.Secure.getString(contentResolver, "enabled_notification_listeners")
+        ?.contains(ComponentName(this, RespuestasService::class.java).flattenToString()) == true
+    private fun accesibilidad() = Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
+        ?.contains(ComponentName(this, EnvioService::class.java).flattenToString()) == true
+    private fun bateria() = getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
+
+    private fun pintar() {
+        val p = Util.prefs(this)
+        val scroll = ScrollView(this).apply { setBackgroundColor(Color.parseColor("#f5f6f8")) }
+        raiz = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(px(14), px(18), px(14), px(30)) }
+        scroll.addView(raiz)
+        raiz.addView(texto("Agenda Envíos", 24f, true, VERDE))
+        raiz.addView(texto("Manda solo los recordatorios de tu Agenda de Consulta por WhatsApp y anota quién confirmó.", 15f, color = Color.parseColor("#6b7385")).apply { setPadding(0, 0, 0, px(12)) })
+
+        val correo = p.getString("correo", "") ?: ""
+        tarjeta("1. Tu cuenta de Google", correo.isNotEmpty(),
+            texto(if (correo.isEmpty()) "Usa la misma cuenta que conectaste en el programa de tu computadora." else "Conectada: $correo", 15f),
+            boton(if (correo.isEmpty()) "Conectar con Google" else "Cambiar de cuenta", correo.isEmpty()) { conectar() })
+
+        val n = leeNotificaciones()
+        tarjeta("2. Leer las respuestas", n,
+            texto("Para anotar solo quién respondió SÍ o NO. En la lista, activa «Agenda Envíos».", 15f),
+            boton(if (n) "Listo (ver ajuste)" else "Dar permiso", !n) { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) })
+
+        val a = accesibilidad()
+        val avisoRestr = if (Build.VERSION.SDK_INT >= 33 && !a)
+            "\n\nSi el interruptor sale gris o dice «Ajuste restringido»: toca «Permitir ajustes restringidos» abajo, luego en la pantalla que se abre toca los 3 puntitos ⋮ (arriba a la derecha) → «Permitir ajustes restringidos», y vuelve a este paso." else ""
+        val t3 = mutableListOf<View>(
+            texto("Para que la app oprima «Enviar» en WhatsApp. En la lista busca «Aplicaciones instaladas» → «Agenda Envíos» y actívalo.$avisoRestr", 15f),
+            boton(if (a) "Listo (ver ajuste)" else "Dar permiso", !a) { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) })
+        if (avisoRestr.isNotEmpty()) t3 += boton("Permitir ajustes restringidos", false) {
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) }
+        tarjeta("3. Enviar mensajes", a, *t3.toTypedArray())
+
+        val bt = bateria()
+        tarjeta("4. Que Android no la apague", bt,
+            texto("Para que los envíos salgan a su hora aunque no abras la app.", 15f),
+            boton(if (bt) "Listo" else "Permitir", !bt) {
+
+                try { startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName"))) }
+                catch (e: Exception) { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+            })
+
+        // ---------- horario ----------
+        val sem = CheckBox(this).apply {
+            text = "Cada " + Agenda.DIAS[p.getInt("semDia", Calendar.SUNDAY) - 1] + " a las " + Agenda.horaTxt(p.getString("semHora", "19:00")!!) +
+                ": los recordatorios de los 7 días siguientes"
+            textSize = 15f; isChecked = p.getBoolean("semOn", true)
+            setOnCheckedChangeListener { _, v -> p.edit().putBoolean("semOn", v).apply(); Programador.programar(this@MainActivity) }
+        }
+        val dia = CheckBox(this).apply {
+            text = "Además, cada día a las " + Agenda.horaTxt(p.getString("diaHora", "10:00")!!) + ": los de mañana que falten (citas nuevas o movidas)"
+            textSize = 15f; isChecked = p.getBoolean("diaOn", false)
+            setOnCheckedChangeListener { _, v -> p.edit().putBoolean("diaOn", v).apply(); Programador.programar(this@MainActivity) }
+        }
+        val waBiz = Util.paqueteWA(this) == "com.whatsapp.w4b"
+        tarjeta("5. ¿Cuándo los mando?", null, sem,
+            boton("Cambiar día y hora del envío semanal", false) { elegirSemanal() }, dia,
+            boton("Cambiar hora del envío diario", false) { elegirHora("diaHora", "10:00") },
+            texto("Se envían con: " + (if (waBiz) "WhatsApp Business" else "WhatsApp"), 14f, color = Color.parseColor("#6b7385")),
+            boton("Usar " + (if (waBiz) "WhatsApp normal" else "WhatsApp Business"), false) {
+                p.edit().putString("wa", if (waBiz) "com.whatsapp" else "com.whatsapp.w4b").apply()
+                if (Util.paqueteWA(this) == (if (waBiz) "com.whatsapp.w4b" else "com.whatsapp")) Toast.makeText(this, "No está instalado", Toast.LENGTH_LONG).show()
+                pintar() },
+            texto("Importante: a esa hora deja el teléfono desbloqueado (por ejemplo, cargando en tu escritorio). Si está bloqueado, te llega un aviso y se envían solos en cuanto lo desbloquees.", 14f, color = Color.parseColor("#b26a00")))
+
+        // ---------- probar ----------
+        tarjeta("Enviar ahora", null,
+            texto("Revisa cuáles faltan por mandar o mándalos sin esperar al horario.", 15f),
+            boton("Ver qué recordatorios faltan", false) { revisar() },
+            boton("Mandar ahora los de mañana") { confirmar("manana") },
+            boton("Mandar ahora los de los próximos 7 días") { confirmar("semana") })
+
+        tarjeta("Actividad", null, texto(p.getString("log", "")!!.ifEmpty { "Todavía no hay actividad." }, 13f, color = Color.parseColor("#3b4253")))
+        setContentView(scroll)
+    }
+
+    // ---------- acciones ----------
+    private fun conectar() {
+        Identity.getAuthorizationClient(this).authorize(Drive.solicitud())
+            .addOnSuccessListener { r ->
+                if (r.hasResolution()) startIntentSenderForResult(r.pendingIntent!!.intentSender, 77, null, 0, 0, 0)
+                else conectado(r.accessToken)
+            }
+            .addOnFailureListener { e -> Toast.makeText(this, "No se pudo conectar: ${e.message}", Toast.LENGTH_LONG).show() }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(rc: Int, res: Int, data: Intent?) {
+        super.onActivityResult(rc, res, data)
+        if (rc != 77) return
+        try { conectado(Identity.getAuthorizationClient(this).getAuthorizationResultFromIntent(data).accessToken) }
+        catch (e: Exception) { Toast.makeText(this, "No se conectó: ${e.message}", Toast.LENGTH_LONG).show() }
+    }
+
+    private fun conectado(tok: String?) {
+        tok ?: return
+        Thread {
+            val msg = try {
+                val c = Drive.correo(tok)
+                Util.prefs(this).edit().putString("correo", c).apply()
+                val d = Drive.leer(this)
+                "Conectado. Encontré tu agenda con ${Agenda.pacientes(d).size} pacientes."
+            } catch (e: Exception) { e.message ?: "Error" }
+            Util.log(this, msg)
+            runOnUiThread { Toast.makeText(this, msg, Toast.LENGTH_LONG).show(); pintar() }
+        }.start()
+    }
+
+    private fun revisar() {
+        Toast.makeText(this, "Revisando tu agenda…", Toast.LENGTH_SHORT).show()
+        Thread {
+            val txt = try {
+                val d = Drive.leer(this)
+                Agenda.licencia(d)?.let { throw Exception(it) }
+                val (a, b) = Util.rango("semana")
+                Agenda.generar(d, a, b)
+                val l = Agenda.pendientes(d, a, b)
+                if (l.isEmpty()) "No falta ningún recordatorio para los próximos 7 días."
+                else "Faltan ${l.size}:\n\n" + l.joinToString("\n") { "• " + Agenda.DIAS[Agenda.dowJs(it.fecha)] + " " + it.fecha.takeLast(2) + ", " + Agenda.horaTxt(it.hora) + " — " + it.nombre }
+            } catch (e: Exception) { e.message ?: "Error" }
+            runOnUiThread { AlertDialog.Builder(this).setTitle("Recordatorios").setMessage(txt).setPositiveButton("Cerrar", null).show() }
+        }.start()
+    }
+
+    private fun confirmar(alcance: String) {
+        val s = EnvioService.inst
+        if (s == null) { Toast.makeText(this, "Primero activa el paso 3 «Enviar mensajes»", Toast.LENGTH_LONG).show(); return }
+        AlertDialog.Builder(this).setTitle("¿Mandar ahora?")
+            .setMessage("Se abrirá WhatsApp y se enviarán solos los recordatorios " + (if (alcance == "manana") "de mañana" else "de los próximos 7 días") + " que todavía no se han mandado. No toques el teléfono mientras termina.")
+            .setPositiveButton("Sí, mandar") { _, _ -> s.ronda(alcance, "manual") }
+            .setNegativeButton("Cancelar", null).show()
+    }
+
+    private fun elegirHora(clave: String, def: String, luego: (() -> Unit)? = null) {
+        val (h, m) = Util.prefs(this).getString(clave, def)!!.split(":").map { it.toInt() }
+        TimePickerDialog(this, { _, hh, mm ->
+            Util.prefs(this).edit().putString(clave, String.format("%02d:%02d", hh, mm)).apply()
+            Programador.programar(this); luego?.invoke(); pintar()
+        }, h, m, false).show()
+    }
+
+    private fun elegirSemanal() {
+        val nombres = Agenda.DIAS.map { it.replaceFirstChar { c -> c.uppercase() } }.toTypedArray()
+        AlertDialog.Builder(this).setTitle("¿Qué día?")
+            .setItems(nombres) { _, i ->
+                Util.prefs(this).edit().putInt("semDia", i + 1).apply()
+                elegirHora("semHora", "19:00")
+            }.show()
+    }
+}
