@@ -11,11 +11,25 @@ import android.service.notification.StatusBarNotification
 class RespuestasService : NotificationListenerService() {
     private val WA = setOf("com.whatsapp", "com.whatsapp.w4b")
     private val cola = mutableListOf<Pair<String, String>>()
-    // Clave del mensaje → cuándo se vio. WhatsApp vuelve a publicar la misma notificación
-    // varias veces; se ignora solo si se repite en poco tiempo, para que un «Sí» de la
-    // semana siguiente sí se anote.
+    // Mensajes ya anotados (clave → hasta cuándo recordarlo). WhatsApp vuelve a publicar la misma
+    // notificación varias veces (incluso horas después); la clave lleva la hora en que el paciente
+    // escribió, así un mismo «No» no se anota dos veces, pero un «Sí» de otra semana sí.
+    // Se guarda en el teléfono para que sobreviva a reinicios.
     private val vistos = LinkedHashMap<String, Long>()
-    private val VENTANA_MS = 60 * 60 * 1000L
+    private var cargados = false
+    private val DIA_MS = 24 * 60 * 60 * 1000L
+
+    private fun cargarVistos() {
+        if (cargados) return
+        cargados = true
+        Util.prefs(this).getStringSet("respVistas", emptySet())!!.forEach { l ->
+            val i = l.lastIndexOf('\t'); if (i > 0) l.substring(i + 1).toLongOrNull()?.let { vistos[l.substring(0, i)] = it }
+        }
+    }
+
+    private fun guardarVistos() {
+        Util.prefs(this).edit().putStringSet("respVistas", vistos.entries.map { it.key + "\t" + it.value }.toSet()).apply()
+    }
     private val h = Handler(Looper.getMainLooper())
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
@@ -29,16 +43,25 @@ class RespuestasService : NotificationListenerService() {
         var texto = ex.getCharSequence(Notification.EXTRA_TEXT)?.toString() ?: return
         @Suppress("DEPRECATION")
         val msgs = ex.getParcelableArray(Notification.EXTRA_MESSAGES)
-        if (msgs != null && msgs.isNotEmpty()) (msgs.last() as? Bundle)?.getCharSequence("text")?.let { texto = it.toString() }
+        var hora = 0L // cuándo escribió el paciente, según WhatsApp
+        if (msgs != null && msgs.isNotEmpty()) (msgs.last() as? Bundle)?.let { b ->
+            b.getCharSequence("text")?.let { texto = it.toString() }
+            hora = b.getLong("time", 0L)
+        }
         if (titulo.equals("WhatsApp", true) || titulo.contains(":")) return
         if (Agenda.clasificar(texto) == null) return
-        val clave = "$titulo|$texto"
+        val ahora = System.currentTimeMillis()
+        // Un mensaje de hace más de 2 días que reaparece no es una respuesta nueva.
+        if (hora > 0 && ahora - hora > 2 * DIA_MS) return
+        val clave = if (hora > 0) "$titulo|$texto|$hora" else "$titulo|$texto"
         synchronized(cola) {
-            val ahora = System.currentTimeMillis()
-            vistos.entries.removeAll { ahora - it.value > VENTANA_MS }
+            cargarVistos()
+            vistos.entries.removeAll { it.value < ahora }
             if (vistos.containsKey(clave)) return
-            vistos[clave] = ahora
-            while (vistos.size > 200) vistos.remove(vistos.keys.first())
+            // Con hora del mensaje se recuerda 3 días; sin ella, solo 1 hora (para no ignorar el «Sí» de otra semana).
+            vistos[clave] = ahora + if (hora > 0) 3 * DIA_MS else DIA_MS / 24
+            while (vistos.size > 300) vistos.remove(vistos.keys.first())
+            guardarVistos()
             cola += titulo to texto
         }
         h.removeCallbacksAndMessages(null)
@@ -77,7 +100,8 @@ class RespuestasService : NotificationListenerService() {
                 // Aviso inmediato: quien responde NO necesita que el psicólogo lo contacte.
                 if (cambios.isNotEmpty()) Util.avisar(this,
                     if (cambios.size == 1) "Un paciente pidió cambiar su cita" else "${cambios.size} pacientes pidieron cambiar su cita",
-                    cambios.joinToString("\n") + "\nComunícate para buscar otro horario.", 3)
+                    cambios.joinToString("\n") + "\nComunícate para buscar otro horario.",
+                    3000 + (System.currentTimeMillis() / 1000 % 1000).toInt()) // id distinto: un aviso no borra al anterior
             } catch (e: Exception) {
                 Util.log(this, "No pude anotar respuestas: " + (e.message ?: e.toString()))
                 synchronized(cola) { cola.addAll(0, lote) }

@@ -56,8 +56,9 @@ object Util {
 
 /** Programa las alarmas: envío semanal (un día y hora) y envío diario (citas de mañana). */
 object Programador {
-    private fun pi(ctx: Context, alcance: String, rc: Int) = PendingIntent.getBroadcast(ctx, rc,
-        Intent(ctx, AlarmaReceiver::class.java).putExtra("alcance", alcance),
+    /** desde: primer día de citas a recordar, cuando el envío es atrasado o pospuesto (si no, se calcula al enviar). */
+    private fun pi(ctx: Context, alcance: String, rc: Int, desde: String? = null) = PendingIntent.getBroadcast(ctx, rc,
+        Intent(ctx, AlarmaReceiver::class.java).putExtra("alcance", alcance).apply { if (desde != null) putExtra("desde", desde) },
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
     private fun siguiente(diaSemana: Int?, hora: String): Long {
@@ -82,16 +83,18 @@ object Programador {
      * la hora guardada ya pasó: en vez de esperar a la siguiente semana, se manda en 2 minutos.
      * Solo se recupera si el envío perdido es reciente (máx. [ventana] ms).
      */
-    private fun cuando(ctx: Context, clave: String, normal: Long, ventana: Long): Long {
+    private fun cuando(ctx: Context, clave: String, normal: Long, ventana: Long, retrasoMin: Int): Pair<Long, String?> {
         val p = Util.prefs(ctx)
         val previsto = p.getLong(clave, 0L)
         val ahora = System.currentTimeMillis()
         if (previsto in (ahora - ventana)..(ahora - 60_000L)) {
-            Util.log(ctx, "Se perdió un envío programado (teléfono apagado o en ahorro de batería); se hará en 2 minutos")
-            return ahora + 2 * 60_000L
+            Util.log(ctx, "Se perdió un envío programado (teléfono apagado o en ahorro de batería); se hará en $retrasoMin minutos")
+            // Se recuerdan las citas que tocaban en el envío perdido (a partir del día siguiente a cuando debió salir).
+            val desde = Agenda.addD(Agenda.ymd(Calendar.getInstance().apply { timeInMillis = previsto }), 1)
+            return (ahora + retrasoMin * 60_000L) to desde
         }
         p.edit().putLong(clave, normal).apply()
-        return normal
+        return normal to null
     }
 
     /** Horario en que se permite mandar recordatorios automáticos (de 8:00 am a 8:59 pm). */
@@ -101,11 +104,11 @@ object Programador {
     fun horaPermitida(): Boolean = Calendar.getInstance().get(Calendar.HOUR_OF_DAY) in HORA_INICIO until HORA_FIN
 
     /** Deja el envío para la siguiente hora permitida (hoy o mañana a las 8:00 am). */
-    fun posponer(ctx: Context, alcance: String) {
+    fun posponer(ctx: Context, alcance: String, desde: String) {
         val c = Calendar.getInstance().apply { set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }
         if (c.get(Calendar.HOUR_OF_DAY) >= HORA_FIN) c.add(Calendar.DAY_OF_MONTH, 1)
         c.set(Calendar.HOUR_OF_DAY, HORA_INICIO)
-        poner(ctx, c.timeInMillis, pi(ctx, alcance, if (alcance == "manana") 4 else 3))
+        poner(ctx, c.timeInMillis, pi(ctx, alcance, if (alcance == "manana") 4 else 3, desde))
     }
 
     fun programar(ctx: Context) {
@@ -113,12 +116,15 @@ object Programador {
         val am = ctx.getSystemService(AlarmManager::class.java)
         val sem = pi(ctx, "semana", 1); val dia = pi(ctx, "manana", 2)
         am.cancel(sem); am.cancel(dia)
-        if (p.getBoolean("semOn", true))
-            poner(ctx, cuando(ctx, "proxSem", siguiente(p.getInt("semDia", Calendar.SUNDAY), p.getString("semHora", "19:00")!!), 2 * 86_400_000L), sem)
-        else p.edit().remove("proxSem").apply()
-        if (p.getBoolean("diaOn", false))
-            poner(ctx, cuando(ctx, "proxDia", siguiente(null, p.getString("diaHora", "10:00")!!), 12 * 3_600_000L), dia)
-        else p.edit().remove("proxDia").apply()
+        if (p.getBoolean("semOn", true)) {
+            val (t, desde) = cuando(ctx, "proxSem", siguiente(p.getInt("semDia", Calendar.SUNDAY), p.getString("semHora", "19:00")!!), 2 * 86_400_000L, 2)
+            poner(ctx, t, if (desde == null) sem else pi(ctx, "semana", 1, desde))
+        } else p.edit().remove("proxSem").apply()
+        if (p.getBoolean("diaOn", false)) {
+            // 4 minutos (no 2) para no chocar con un envío semanal recuperado al mismo tiempo.
+            val (t, desde) = cuando(ctx, "proxDia", siguiente(null, p.getString("diaHora", "10:00")!!), 12 * 3_600_000L, 4)
+            poner(ctx, t, if (desde == null) dia else pi(ctx, "manana", 2, desde))
+        } else p.edit().remove("proxDia").apply()
     }
 
     fun descripcion(ctx: Context): String {
@@ -133,15 +139,17 @@ object Programador {
 class AlarmaReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, i: Intent) {
         val alcance = i.getStringExtra("alcance") ?: "semana"
+        val desde = i.getStringExtra("desde")
         // La alarma ya sonó: se borra la hora guardada para no tomarla como «envío perdido».
         Util.prefs(ctx).edit().remove(if (alcance == "manana") "proxDia" else "proxSem").apply()
         val s = EnvioService.inst
         if (s == null) {
             Util.log(ctx, "No se envió: falta el permiso «Enviar mensajes»")
             // Se recuerda el envío pendiente: en cuanto se active el permiso, se manda solo.
-            Util.prefs(ctx).edit().putString("pendientePermiso", alcance).apply()
+            Util.prefs(ctx).edit().putString("pendientePermiso", alcance)
+                .putString("pendientePermisoDesde", desde ?: Util.rango(alcance).first).apply()
             Util.avisar(ctx, "No se enviaron tus recordatorios", "Abre Agenda Envíos y activa el permiso «Enviar mensajes». En cuanto lo actives, se mandarán solos.")
-        } else s.ronda(alcance, "programado")
+        } else s.ronda(alcance, "programado", desde)
         Programador.programar(ctx)
     }
 }

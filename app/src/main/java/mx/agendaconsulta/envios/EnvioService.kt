@@ -24,7 +24,8 @@ class EnvioService : AccessibilityService() {
     private val main = Handler(Looper.getMainLooper())
     @Volatile private var esperando = false
     @Volatile private var listo = false
-    private var pendiente: String? = null
+    private var pendiente: Pair<String, String>? = null // (alcance, desde) que espera al desbloqueo
+    @Volatile private var enCola: Triple<String, String, String?>? = null // envío que llegó mientras otro estaba en curso
     private var desbloqueo: BroadcastReceiver? = null
 
     override fun onServiceConnected() {
@@ -32,8 +33,9 @@ class EnvioService : AccessibilityService() {
         // Si un envío programado no salió por falta de este permiso, se hace ahora.
         val p = Util.prefs(this)
         p.getString("pendientePermiso", null)?.let { a ->
-            p.edit().remove("pendientePermiso").apply()
-            main.postDelayed({ ronda(a, "al activar el permiso") }, 3000)
+            val desde = p.getString("pendientePermisoDesde", null)
+            p.edit().remove("pendientePermiso").remove("pendientePermisoDesde").apply()
+            main.postDelayed({ ronda(a, "al activar el permiso", desde) }, 3000)
         }
     }
     override fun onDestroy() { inst = null; quitarEspera(); super.onDestroy() }
@@ -76,8 +78,8 @@ class EnvioService : AccessibilityService() {
 
     private fun quitarEspera() { desbloqueo?.let { try { unregisterReceiver(it) } catch (e: Exception) {} }; desbloqueo = null }
 
-    private fun esperarDesbloqueo(alcance: String, n: Int) {
-        pendiente = alcance
+    private fun esperarDesbloqueo(alcance: String, desde: String, n: Int) {
+        pendiente = alcance to desde
         Util.avisar(this, "Tienes $n recordatorios listos", "Desbloquea tu teléfono y se enviarán solos.", 2)
         Util.log(this, "Esperando a que desbloquees el teléfono para enviar $n recordatorios")
         if (desbloqueo == null) {
@@ -85,7 +87,7 @@ class EnvioService : AccessibilityService() {
                 override fun onReceive(c: Context, i: Intent) {
                     val a = pendiente ?: return
                     pendiente = null; quitarEspera()
-                    main.postDelayed({ ronda(a, "al desbloquear") }, 1500)
+                    main.postDelayed({ ronda(a.first, "al desbloquear", a.second) }, 1500)
                 }
             }
             val f = IntentFilter(Intent.ACTION_USER_PRESENT)
@@ -94,13 +96,31 @@ class EnvioService : AccessibilityService() {
         }
     }
 
-    /** alcance: "semana" (7 días siguientes) o "manana". */
-    fun ronda(alcance: String, origen: String) {
-        if (ocupado) return
+    private fun minutos(h: String): Int {
+        val p = h.split(":")
+        return (p.getOrNull(0)?.trim()?.toIntOrNull() ?: 0) * 60 + (p.getOrNull(1)?.trim()?.toIntOrNull() ?: 0)
+    }
+
+    /**
+     * alcance: "semana" (7 días) o "manana" (1 día).
+     * desdeOrig: primer día de citas a recordar cuando el envío es atrasado o pospuesto,
+     * para no saltarse las citas que le tocaban; si es null, se usa «mañana».
+     */
+    fun ronda(alcance: String, origen: String, desdeOrig: String? = null) {
+        val hoy = Agenda.hoy()
+        // Nunca antes de hoy: no se mandan recordatorios de citas que ya pasaron.
+        val desde = (desdeOrig ?: Util.rango(alcance).first).let { if (it < hoy) hoy else it }
+        if (ocupado) {
+            // No se pierde: se hace al terminar el envío en curso (el semanal incluye al diario).
+            val c = enCola
+            if (c == null || (c.first == "manana" && alcance == "semana")) enCola = Triple(alcance, origen, desde)
+            Util.log(this, "Hay un envío en curso; el siguiente ($origen) se hará al terminar")
+            return
+        }
         // Nada de mensajes automáticos de madrugada (p. ej. si el teléfono se encendió o
         // desbloqueó a las 3 am): se deja para las 8:00 am. El envío manual sí se respeta.
         if (origen != "manual" && !Programador.horaPermitida()) {
-            Programador.posponer(this, alcance)
+            Programador.posponer(this, alcance, desde)
             Util.log(this, "Fuera de horario ($origen): los recordatorios se mandarán a las ${Programador.HORA_INICIO}:00 am")
             return
         }
@@ -110,7 +130,7 @@ class EnvioService : AccessibilityService() {
             @Suppress("DEPRECATION")
             val wl = pm.newWakeLock(PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP, "agenda:envio")
             try {
-                val (desde, hasta) = Util.rango(alcance)
+                val hasta = Agenda.addD(desde, if (alcance == "manana") 0 else 6)
                 var lista = emptyList<Agenda.Item>()
                 var errLic: String? = null
                 val sinAnotar = EnviadosLocal.todos(this)
@@ -124,6 +144,10 @@ class EnvioService : AccessibilityService() {
                 }
                 EnviadosLocal.quitar(this, sinAnotar)
                 errLic?.let { throw Exception(it) }
+                // Citas de hoy cuya hora ya pasó: ya no tiene caso recordarlas.
+                val ahora = java.util.Calendar.getInstance()
+                val minAhora = ahora.get(java.util.Calendar.HOUR_OF_DAY) * 60 + ahora.get(java.util.Calendar.MINUTE)
+                lista = lista.filter { it.fecha > hoy || minutos(it.hora) > minAhora }
                 if (lista.isEmpty()) { Util.log(this, "Sin recordatorios pendientes ($origen)"); return@Thread }
                 val pkg = Util.paqueteWA(this) ?: throw Exception("No encontré WhatsApp en este teléfono")
                 val quedanHoy = Limites.quedanHoy(this)
@@ -138,15 +162,17 @@ class EnvioService : AccessibilityService() {
                 wl.acquire(tanda.size * (Limites.PAUSA_MAX_MS + 25000L) + 2 * 60 * 1000L)
                 Thread.sleep(800)
                 if (getSystemService(KeyguardManager::class.java).isKeyguardLocked) {
-                    main.post { esperarDesbloqueo(alcance, lista.size) }
+                    main.post { esperarDesbloqueo(alcance, desde, tanda.size) }
                     return@Thread
                 }
                 val ok = mutableListOf<String>(); val fallas = mutableListOf<String>()
-                var fallasSeguidas = 0; var detenido = false; var bloqueado = false
+                var fallasSeguidas = 0; var detenido = false; var bloqueado = false; var fueraHorario = false
                 val kg = getSystemService(KeyguardManager::class.java)
                 for ((i, it) in tanda.withIndex()) {
                     // Si el teléfono se bloqueó a media tanda, se pausa y sigue al desbloquear.
                     if (kg.isKeyguardLocked) { bloqueado = true; break }
+                    // Si la tanda se alarga más allá de las 9 pm, el resto se deja para las 8 am.
+                    if (origen != "manual" && !Programador.horaPermitida()) { fueraHorario = true; break }
                     if (enviarUno(pkg, it)) {
                         ok += it.citaId; fallasSeguidas = 0; Limites.contar(this)
                         EnviadosLocal.agregar(this, it.citaId) // por si luego falla el internet
@@ -172,17 +198,22 @@ class EnvioService : AccessibilityService() {
                     Util.log(this, "Enviados, pero no pude anotarlos en tu agenda (" + (e.message ?: "sin internet") + "). Se anotarán después.")
                 }
                 if (bloqueado) {
-                    val resto = lista.size - ok.size - fallas.size
+                    val resto = tanda.size - ok.size - fallas.size
                     Util.log(this, "Se bloqueó el teléfono a medio envío: ${ok.size} enviados, faltan $resto")
-                    main.post { esperarDesbloqueo(alcance, resto) }
+                    main.post { esperarDesbloqueo(alcance, desde, resto) }
                     return@Thread
+                }
+                if (fueraHorario) {
+                    Programador.posponer(this, alcance, desde)
+                    Util.log(this, "Se llegó a las 9 pm a medio envío: ${ok.size} enviados; el resto sale a las ${Programador.HORA_INICIO}:00 am")
                 }
                 val faltan = lista.size - ok.size - fallas.size
                 val partes = mutableListOf<String>()
                 partes += if (fallas.isEmpty()) "Las respuestas SÍ/NO se anotarán solas en tu agenda."
                     else "No se pudo enviar a: " + fallas.joinToString(", ") + ". Revisa sus números."
                 if (detenido) partes += "Me detuve después de ${Limites.MAX_FALLAS_SEGUIDAS} fallas seguidas para no forzar WhatsApp. Abre WhatsApp, revisa que funcione y vuelve a intentar con «Mandar ahora»."
-                if (faltan > 0) partes += "Quedaron $faltan sin mandar" + (if (!detenido) " porque se llegó al máximo de ${Limites.maxDia(this)} por día" else "") + ". Mañana toca «Mandar ahora» o activa el envío diario."
+                if (fueraHorario) partes += "Quedaron $faltan sin mandar porque dieron las 9 pm; se mandarán solos mañana a las ${Programador.HORA_INICIO}:00 am."
+                else if (faltan > 0) partes += "Quedaron $faltan sin mandar" + (if (!detenido) " porque se llegó al máximo de ${Limites.maxDia(this)} por día" else "") + ". Mañana toca «Mandar ahora» o activa el envío diario."
                 if (sinGuardar) partes += "Aún no se anotaron como enviados en tu agenda (falló el internet); se anotarán solos después."
                 if (detenido) Util.log(this, "Envío detenido tras ${Limites.MAX_FALLAS_SEGUIDAS} fallas seguidas")
                 Util.avisar(this, "Recordatorios enviados: ${ok.size} de ${lista.size}", partes.joinToString(" "))
@@ -192,6 +223,7 @@ class EnvioService : AccessibilityService() {
             } finally {
                 if (wl.isHeld) wl.release()
                 ocupado = false
+                enCola?.let { c -> enCola = null; main.postDelayed({ ronda(c.first, c.second, c.third) }, 3000) }
             }
         }.start()
     }

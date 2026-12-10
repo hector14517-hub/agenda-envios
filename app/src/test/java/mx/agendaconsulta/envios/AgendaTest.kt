@@ -32,7 +32,9 @@ class AgendaTest {
             assertEquals("«$t»", "Confirmada", Agenda.clasificar(t))
         for (t in listOf("Buenas tardes, no voy a poder", "Hola, no puedo esta semana", "Gracias, no"))
             assertEquals("«$t»", "Reagendar", Agenda.clasificar(t))
-        for (t in listOf("Hola", "Buenas tardes", "Gracias", "Bueno, no sé", "Hola, ¿me puede llamar?"))
+        for (t in listOf("Va", "Va!", "Buenas tardes, va"))
+            assertEquals("«$t»", "Confirmada", Agenda.clasificar(t))
+        for (t in listOf("Hola", "Buenas tardes", "Gracias", "Bueno, no sé", "Hola, ¿me puede llamar?", "Hola, va a ser en línea?", "Va a llegar mi mamá"))
             assertNull("«$t»", Agenda.clasificar(t))
     }
 
