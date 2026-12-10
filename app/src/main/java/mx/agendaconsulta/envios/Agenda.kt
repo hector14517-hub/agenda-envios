@@ -58,6 +58,12 @@ object Agenda {
         if (x.isEmpty()) return ""
         var pais = soloDig(str(ajustes(d), "pais"))
         if (pais.isEmpty()) pais = "52"
+        if (pais == "52") {
+            // Formas antiguas de escribir celulares en México: 044/045 + 10 dígitos, 1 + 10, 521 + 10.
+            if (x.length == 13 && (x.startsWith("044") || x.startsWith("045"))) x = x.takeLast(10)
+            else if (x.length == 11 && x.startsWith("1")) x = x.takeLast(10)
+            else if (x.length == 13 && x.startsWith("521")) x = x.takeLast(10)
+        }
         if (x.length == 10) x = pais + x
         return x
     }

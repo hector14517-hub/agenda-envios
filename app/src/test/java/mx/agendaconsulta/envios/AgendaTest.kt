@@ -54,6 +54,15 @@ class AgendaTest {
         assertEquals("525500000000", Agenda.telWA(agenda(), "(55) 0000-0000"))
     }
 
+    @Test fun formasAntiguasDeCelularEnMexico() {
+        assertEquals("525500000000", Agenda.telWA(agenda(), "044 55 0000 0000"))
+        assertEquals("525500000000", Agenda.telWA(agenda(), "045 55 0000 0000"))
+        assertEquals("525500000000", Agenda.telWA(agenda(), "1 55 0000 0000"))
+        assertEquals("525500000000", Agenda.telWA(agenda(), "+52 1 55 0000 0000"))
+        // En otro país no se tocan.
+        assertEquals("15550000000", Agenda.telWA(agenda("1"), "1 555 000 0000"))
+    }
+
     @Test fun telefonoConLadaSeRespeta() {
         assertEquals("525500000000", Agenda.telWA(agenda(), "+52 55 0000 0000"))
         assertEquals("15550000000", Agenda.telWA(agenda("1"), "555 000 0000"))
