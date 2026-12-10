@@ -123,11 +123,16 @@ class EnvioService : AccessibilityService() {
                     return@Thread
                 }
                 val ok = mutableListOf<String>(); val fallas = mutableListOf<String>()
-                var fallasSeguidas = 0; var detenido = false
+                var fallasSeguidas = 0; var detenido = false; var bloqueado = false
+                val kg = getSystemService(KeyguardManager::class.java)
                 for ((i, it) in tanda.withIndex()) {
+                    // Si el teléfono se bloqueó a media tanda, se pausa y sigue al desbloquear.
+                    if (kg.isKeyguardLocked) { bloqueado = true; break }
                     if (enviarUno(pkg, it)) {
                         ok += it.citaId; fallasSeguidas = 0; Limites.contar(this)
                         Util.log(this, "Enviado: ${it.nombre} (${it.fecha} ${it.hora})")
+                    } else if (kg.isKeyguardLocked) {
+                        bloqueado = true; break // no fue culpa del número: se bloqueó la pantalla
                     } else {
                         fallas += it.nombre; fallasSeguidas++
                         Util.log(this, "No se pudo enviar: ${it.nombre}")
@@ -137,6 +142,12 @@ class EnvioService : AccessibilityService() {
                 }
                 main.post { performGlobalAction(GLOBAL_ACTION_HOME) }
                 if (ok.isNotEmpty()) Drive.modificar(this) { d -> Agenda.marcarEnviadas(d, ok); true }
+                if (bloqueado) {
+                    val resto = lista.size - ok.size - fallas.size
+                    Util.log(this, "Se bloqueó el teléfono a medio envío: ${ok.size} enviados, faltan $resto")
+                    main.post { esperarDesbloqueo(alcance, resto) }
+                    return@Thread
+                }
                 val faltan = lista.size - ok.size - fallas.size
                 val partes = mutableListOf<String>()
                 partes += if (fallas.isEmpty()) "Las respuestas SÍ/NO se anotarán solas en tu agenda."

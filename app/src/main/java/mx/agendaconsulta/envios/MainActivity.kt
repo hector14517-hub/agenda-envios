@@ -78,6 +78,28 @@ class MainActivity : Activity() {
         raiz.addView(texto("Manda solo los recordatorios de tu Agenda de Consulta por WhatsApp y anota quién confirmó.", 15f, color = Color.parseColor("#6b7385")).apply { setPadding(0, 0, 0, px(12)) })
 
         val correo = p.getString("correo", "") ?: ""
+
+        // ---------- resumen: ¿está todo listo? ----------
+        val faltan = mutableListOf<String>()
+        if (correo.isEmpty()) faltan += "1. Tu cuenta de Google"
+        if (!leeNotificaciones()) faltan += "2. Leer las respuestas"
+        if (!accesibilidad()) faltan += "3. Enviar mensajes"
+        if (!bateria()) faltan += "4. Que Android no la apague"
+        val sinWA = Util.paqueteWA(this) == null
+        val listo = faltan.isEmpty() && !sinWA
+        val resumen = when {
+            sinWA -> "⚠️ No encontré WhatsApp en este teléfono. Instálalo para poder mandar recordatorios."
+            listo -> "✅ Todo listo. " + Programador.descripcion(this)
+            else -> "⚠️ Falta${if (faltan.size > 1) "n" else ""} ${faltan.size} paso${if (faltan.size > 1) "s" else ""} para que los recordatorios salgan solos:\n• " + faltan.joinToString("\n• ")
+        }
+        raiz.addView(texto(resumen, 16f, true, if (listo) VERDE else Color.parseColor("#b26a00")).apply {
+            setPadding(px(14), px(12), px(14), px(12))
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor(if (listo) "#e6f2f2" else "#fff4e0")); cornerRadius = px(12).toFloat()
+            }
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = px(12) }
+        })
+
         tarjeta("1. Tu cuenta de Google", correo.isNotEmpty(),
             texto(if (correo.isEmpty()) "Usa la misma cuenta que conectaste en el programa de tu computadora." else "Conectada: $correo", 15f),
             boton(if (correo.isEmpty()) "Conectar con Google" else "Cambiar de cuenta", correo.isEmpty()) { conectar() })
