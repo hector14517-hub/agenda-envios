@@ -80,7 +80,7 @@ En la tarjeta **5. ¿Cuándo los mando?**:
 
 **Importante:** a la hora del envío deja el teléfono **cargando y con la pantalla desbloqueada** (o al menos encendido). Si está bloqueado, te llega un aviso y los mensajes se mandan solos en cuanto lo desbloquees.
 
-Si a esa hora el teléfono estaba **apagado**, al encenderlo la app manda los pendientes sola (si fue en los últimos 2 días). Para no molestar a tus pacientes, los envíos automáticos **solo salen de 8:00 am a 9:00 pm**; fuera de ese horario se dejan para las 8:00 am.
+Si a esa hora el teléfono estaba **apagado**, al encenderlo la app manda los pendientes sola (si el envío perdido fue reciente: hasta 2 días para el semanal y 12 horas para el diario). Para no molestar a tus pacientes, los envíos automáticos **solo salen de 8:00 am a 9:00 pm**; fuera de ese horario se dejan para las 8:00 am.
 
 **Para cuidar tu número de WhatsApp**, la app manda los mensajes de uno en uno con una pausa de 8 a 20 segundos entre cada uno, y como máximo 40 por día. Por eso un envío de 20 recordatorios tarda unos 5 minutos: es normal.
 Si tienes más de 40 pacientes por semana, puedes subir el máximo con «Cambiar máximo de mensajes por día», o mejor activar también el **envío diario** para repartirlos.
