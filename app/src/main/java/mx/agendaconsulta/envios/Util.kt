@@ -61,10 +61,10 @@ object Programador {
         Intent(ctx, AlarmaReceiver::class.java).putExtra("alcance", alcance).apply { if (desde != null) putExtra("desde", desde) },
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
-    private fun siguiente(diaSemana: Int?, hora: String): Long {
+    /** Próxima vez (en milisegundos) que toca el envío: diaSemana = null para todos los días. */
+    fun siguiente(diaSemana: Int?, hora: String, ahora: Long = System.currentTimeMillis()): Long {
         val (h, m) = hora.split(":").map { it.toInt() }
-        val c = Calendar.getInstance().apply { set(Calendar.HOUR_OF_DAY, h); set(Calendar.MINUTE, m); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }
-        val ahora = System.currentTimeMillis()
+        val c = Calendar.getInstance().apply { timeInMillis = ahora; set(Calendar.HOUR_OF_DAY, h); set(Calendar.MINUTE, m); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }
         for (i in 0..8) {
             if (c.timeInMillis > ahora + 30000 && (diaSemana == null || c.get(Calendar.DAY_OF_WEEK) == diaSemana)) return c.timeInMillis
             c.add(Calendar.DAY_OF_MONTH, 1)
