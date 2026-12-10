@@ -27,7 +27,15 @@ class EnvioService : AccessibilityService() {
     private var pendiente: String? = null
     private var desbloqueo: BroadcastReceiver? = null
 
-    override fun onServiceConnected() { inst = this; Util.log(this, "Permiso «Enviar mensajes» activo") }
+    override fun onServiceConnected() {
+        inst = this; Util.log(this, "Permiso «Enviar mensajes» activo")
+        // Si un envío programado no salió por falta de este permiso, se hace ahora.
+        val p = Util.prefs(this)
+        p.getString("pendientePermiso", null)?.let { a ->
+            p.edit().remove("pendientePermiso").apply()
+            main.postDelayed({ ronda(a, "al activar el permiso") }, 3000)
+        }
+    }
     override fun onDestroy() { inst = null; quitarEspera(); super.onDestroy() }
     override fun onInterrupt() {}
 

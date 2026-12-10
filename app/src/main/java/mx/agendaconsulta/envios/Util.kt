@@ -138,7 +138,9 @@ class AlarmaReceiver : BroadcastReceiver() {
         val s = EnvioService.inst
         if (s == null) {
             Util.log(ctx, "No se envió: falta el permiso «Enviar mensajes»")
-            Util.avisar(ctx, "No se enviaron tus recordatorios", "Abre Agenda Envíos y activa el permiso «Enviar mensajes».")
+            // Se recuerda el envío pendiente: en cuanto se active el permiso, se manda solo.
+            Util.prefs(ctx).edit().putString("pendientePermiso", alcance).apply()
+            Util.avisar(ctx, "No se enviaron tus recordatorios", "Abre Agenda Envíos y activa el permiso «Enviar mensajes». En cuanto lo actives, se mandarán solos.")
         } else s.ronda(alcance, "programado")
         Programador.programar(ctx)
     }
