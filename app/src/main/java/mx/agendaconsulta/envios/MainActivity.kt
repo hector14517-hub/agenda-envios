@@ -161,7 +161,10 @@ class MainActivity : Activity() {
             boton("Mandar ahora los de mañana") { confirmar("manana") },
             boton("Mandar ahora los de los próximos 7 días") { confirmar("semana") })
 
-        tarjeta("Actividad", null, texto(p.getString("log", "")!!.ifEmpty { "Todavía no hay actividad." }, 13f, color = Color.parseColor("#3b4253")))
+        tarjeta("Actividad", null, texto(p.getString("log", "")!!.ifEmpty { "Todavía no hay actividad." }, 14f, color = Color.parseColor("#3b4253")))
+        // Número de versión: útil cuando un psicólogo pide ayuda («¿qué versión tienes?»).
+        val version = try { packageManager.getPackageInfo(packageName, 0).versionName } catch (e: Exception) { "" }
+        raiz.addView(texto("Agenda Envíos · versión $version", 13f, color = Color.parseColor("#9aa1b0")).apply { gravity = Gravity.CENTER })
         setContentView(scroll)
     }
 
