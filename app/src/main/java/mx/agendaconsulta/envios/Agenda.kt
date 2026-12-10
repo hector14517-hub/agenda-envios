@@ -129,6 +129,25 @@ object Agenda {
             else Item(str(c, "id"), str(p, "nombre"), tel, mensaje(d, c, p), str(c, "fecha"), str(c, "hora"))
         }.sortedBy { it.fecha + it.hora }
 
+    /**
+     * Días de citas que cubre un envío: (desde, hasta), ambos incluidos.
+     * base = primer día original (mañana, o el día que le tocaba a un envío atrasado/pospuesto).
+     * El fin se calcula con la base original y el inicio nunca es antes de hoy.
+     */
+    fun rangoEnvio(alcance: String, base: String, hoy: String): Pair<String, String> {
+        val hasta = addD(base, if (alcance == "manana") 0 else 6)
+        return (if (base < hoy) hoy else base) to hasta
+    }
+
+    fun minutos(h: String): Int {
+        val p = h.split(":")
+        return (p.getOrNull(0)?.trim()?.toIntOrNull() ?: 0) * 60 + (p.getOrNull(1)?.trim()?.toIntOrNull() ?: 0)
+    }
+
+    /** Quita las citas de hoy cuya hora ya pasó (ya no tiene caso recordarlas). */
+    fun quitarPasadas(l: List<Item>, hoy: String, minAhora: Int): List<Item> =
+        l.filter { it.fecha > hoy || (it.fecha == hoy && minutos(it.hora) > minAhora) }
+
     fun marcarEnviadas(d: JSONObject, ids: Collection<String>) {
         val iso = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US).format(Date())
         val ahora = System.currentTimeMillis()

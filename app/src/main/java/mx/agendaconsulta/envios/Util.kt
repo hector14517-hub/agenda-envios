@@ -176,10 +176,13 @@ object Limites {
     /** Cuántos se han mandado hoy (se reinicia solo al cambiar de día). */
     fun enviadosHoy(ctx: Context): Int {
         val p = Util.prefs(ctx)
-        return if (p.getString("cuentaFecha", "") == Agenda.hoy()) p.getInt("cuentaN", 0) else 0
+        return enviados(p.getString("cuentaFecha", "") ?: "", p.getInt("cuentaN", 0), Agenda.hoy())
     }
 
-    fun quedanHoy(ctx: Context): Int = (maxDia(ctx) - enviadosHoy(ctx)).coerceAtLeast(0)
+    fun enviados(cuentaFecha: String, cuentaN: Int, hoy: String): Int = if (cuentaFecha == hoy) cuentaN else 0
+    fun quedan(max: Int, enviados: Int): Int = (max - enviados).coerceAtLeast(0)
+
+    fun quedanHoy(ctx: Context): Int = quedan(maxDia(ctx), enviadosHoy(ctx))
 
     fun contar(ctx: Context) {
         val n = enviadosHoy(ctx) + 1

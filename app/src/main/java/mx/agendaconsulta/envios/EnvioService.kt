@@ -99,11 +99,6 @@ class EnvioService : AccessibilityService() {
         }
     }
 
-    private fun minutos(h: String): Int {
-        val p = h.split(":")
-        return (p.getOrNull(0)?.trim()?.toIntOrNull() ?: 0) * 60 + (p.getOrNull(1)?.trim()?.toIntOrNull() ?: 0)
-    }
-
     private val candado = Any()
 
     /**
@@ -115,9 +110,8 @@ class EnvioService : AccessibilityService() {
         val hoy = Agenda.hoy()
         // base: día de inicio original (se conserva al posponer); el fin del rango se calcula con él.
         val base = desdeOrig ?: Util.rango(alcance).first
-        val hasta = Agenda.addD(base, if (alcance == "manana") 0 else 6)
         // Nunca antes de hoy: no se mandan recordatorios de citas que ya pasaron.
-        val desde = if (base < hoy) hoy else base
+        val (desde, hasta) = Agenda.rangoEnvio(alcance, base, hoy)
         // Nada de mensajes automáticos de madrugada (p. ej. si el teléfono se encendió o
         // desbloqueó a las 3 am): se deja para las 8:00 am. El envío manual sí se respeta.
         if (origen != "manual" && !Programador.horaPermitida()) {
@@ -156,7 +150,7 @@ class EnvioService : AccessibilityService() {
                 // Citas de hoy cuya hora ya pasó: ya no tiene caso recordarlas.
                 val ahora = java.util.Calendar.getInstance()
                 val minAhora = ahora.get(java.util.Calendar.HOUR_OF_DAY) * 60 + ahora.get(java.util.Calendar.MINUTE)
-                lista = lista.filter { it.fecha > hoy || minutos(it.hora) > minAhora }
+                lista = Agenda.quitarPasadas(lista, hoy, minAhora)
                 if (lista.isEmpty()) { Util.log(this, "Sin recordatorios pendientes ($origen)"); return@Thread }
                 val pkg = Util.paqueteWA(this) ?: throw Exception("No encontré WhatsApp en este teléfono")
                 val quedanHoy = Limites.quedanHoy(this)
