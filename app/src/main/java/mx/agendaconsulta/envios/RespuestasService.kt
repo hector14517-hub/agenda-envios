@@ -10,7 +10,7 @@ import android.service.notification.StatusBarNotification
 /** Lee las notificaciones de WhatsApp y anota en la agenda quién respondió SÍ o NO. */
 class RespuestasService : NotificationListenerService() {
     private val WA = setOf("com.whatsapp", "com.whatsapp.w4b")
-    private val cola = mutableListOf<Pair<String, String>>()
+    private val cola = mutableListOf<Triple<String, String, String>>() // (contacto, texto, clave) por anotar
     // Mensajes ya anotados (clave → hasta cuándo recordarlo). WhatsApp vuelve a publicar la misma
     // notificación varias veces (incluso horas después); la clave lleva la hora en que el paciente
     // escribió, así un mismo «No» no se anota dos veces, pero un «Sí» de otra semana sí.
@@ -27,8 +27,11 @@ class RespuestasService : NotificationListenerService() {
         }
     }
 
+    /** Guarda solo las respuestas ya anotadas en la agenda (las que siguen en la cola, no). */
     private fun guardarVistos() {
-        Util.prefs(this).edit().putStringSet("respVistas", vistos.entries.map { it.key + "\t" + it.value }.toSet()).apply()
+        val porAnotar = synchronized(cola) { cola.map { it.third }.toSet() }
+        val l = synchronized(cola) { vistos.entries.filter { it.key !in porAnotar }.map { it.key + "\t" + it.value }.toSet() }
+        Util.prefs(this).edit().putStringSet("respVistas", l).apply()
     }
     private val h = Handler(Looper.getMainLooper())
 
@@ -61,8 +64,7 @@ class RespuestasService : NotificationListenerService() {
             // Con hora del mensaje se recuerda 3 días; sin ella, solo 1 hora (para no ignorar el «Sí» de otra semana).
             vistos[clave] = ahora + if (hora > 0) 3 * DIA_MS else DIA_MS / 24
             while (vistos.size > 300) vistos.remove(vistos.keys.first())
-            guardarVistos()
-            cola += titulo to texto
+            cola += Triple(titulo, texto, clave)
         }
         h.removeCallbacksAndMessages(null)
         h.postDelayed({ procesar() }, 4000)
@@ -77,7 +79,7 @@ class RespuestasService : NotificationListenerService() {
                 val cambios = mutableListOf<String>() // pacientes que respondieron NO
                 Drive.modificar(this) { d ->
                     var cambio = false
-                    for ((titulo, texto) in lote) {
+                    for ((titulo, texto, _) in lote) {
                         val c = Agenda.identificar(d, titulo)
                         val est = Agenda.clasificar(texto)
                         if (c == null || est == null) { notas += "No identifiqué a «$titulo»"; continue }
@@ -96,6 +98,7 @@ class RespuestasService : NotificationListenerService() {
                     }
                     cambio
                 }
+                guardarVistos() // ya quedaron en la agenda: no volver a anotarlas aunque WhatsApp las repita
                 notas.forEach { Util.log(this, it) }
                 // Aviso inmediato: quien responde NO necesita que el psicólogo lo contacte.
                 if (cambios.isNotEmpty()) Util.avisar(this,
