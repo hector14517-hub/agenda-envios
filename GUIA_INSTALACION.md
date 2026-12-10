@@ -112,6 +112,7 @@ Si tienes más de 40 pacientes por semana, puedes subir el máximo con «Cambiar
 | Lo que ves | Qué hacer |
 |---|---|
 | «No se enviaron tus recordatorios: activa el permiso Enviar mensajes» | Algunas actualizaciones de Android apagan este permiso. Abre la app y repite la tarjeta 3. |
+| «Agenda Envíos necesita tu atención: Android apagó el permiso…» (llega en la mañana) | Algunas marcas apagan permisos solas. Abre la app y activa el que diga ⚠️ en las tarjetas 2 o 3. |
 | «Tu suscripción o prueba gratis terminó» | Renueva desde el programa de tu computadora y abre ahí la agenda una vez. |
 | «Abre Agenda Envíos y toca Conectar con Google» | Abre la app y toca **Conectar con Google** de nuevo. |
 | «No se pudo enviar a: …» | Revisa que ese paciente tenga bien escrito su teléfono (10 dígitos) y que use WhatsApp. |
