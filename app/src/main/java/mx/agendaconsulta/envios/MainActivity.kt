@@ -152,6 +152,7 @@ class MainActivity : Activity() {
             texto("Para cuidar tu número, los recordatorios salen uno por uno con una pausa de " +
                 (Limites.PAUSA_MIN_MS / 1000) + " a " + (Limites.PAUSA_MAX_MS / 1000) + " segundos, y como máximo " +
                 Limites.maxDia(this) + " al día (hoy van " + Limites.enviadosHoy(this) + ").", 14f, color = Color.parseColor("#6b7385")),
+            boton("Cambiar máximo de mensajes por día", false) { elegirMaximo() },
             texto("Importante: a esa hora deja el teléfono desbloqueado (por ejemplo, cargando en tu escritorio). Si está bloqueado, te llega un aviso y se envían solos en cuanto lo desbloquees.", 14f, color = Color.parseColor("#b26a00")))
 
         // ---------- probar ----------
@@ -234,6 +235,19 @@ class MainActivity : Activity() {
                 Toast.makeText(this, "Ojo: para no molestar a tus pacientes, los envíos automáticos solo salen de 8:00 am a 9:00 pm. A esa hora se dejarán para las 8:00 am.", Toast.LENGTH_LONG).show()
             Programador.programar(this); luego?.invoke(); pintar()
         }, h, m, false).show()
+    }
+
+    private fun elegirMaximo() {
+        val opciones = intArrayOf(20, 30, 40, 50, 60)
+        val textos = opciones.map { n -> "$n al día" + (if (n == Limites.MAX_DIA_DEF) " (recomendado)" else "") + (if (n > Limites.MAX_DIA_DEF) " — más riesgo" else "") }.toTypedArray()
+        AlertDialog.Builder(this).setTitle("¿Cuántos mensajes al día como máximo?")
+            .setItems(textos) { _, i ->
+                Util.prefs(this).edit().putInt("maxDia", opciones[i]).apply()
+                if (opciones[i] > Limites.MAX_DIA_DEF) Toast.makeText(this,
+                    "Entre más mensajes al día, más riesgo de que WhatsApp limite tu número. Si tienes muchos pacientes, es mejor activar también el envío diario.",
+                    Toast.LENGTH_LONG).show()
+                pintar()
+            }.setNegativeButton("Cancelar", null).show()
     }
 
     private fun elegirSemanal() {
