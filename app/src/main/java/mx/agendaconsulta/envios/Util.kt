@@ -110,3 +110,32 @@ class AlarmaReceiver : BroadcastReceiver() {
 class ArranqueReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, i: Intent) { Programador.programar(ctx) }
 }
+
+/**
+ * Límites prudentes para reducir el riesgo de que WhatsApp bloquee el número:
+ * pausa al azar entre mensajes (para no parecer un robot que manda en ráfaga),
+ * un máximo de mensajes por día y un alto automático si fallan varios seguidos.
+ */
+object Limites {
+    const val PAUSA_MIN_MS = 8_000L
+    const val PAUSA_MAX_MS = 20_000L
+    const val MAX_DIA_DEF = 40
+    const val MAX_FALLAS_SEGUIDAS = 3
+
+    fun pausa(): Long = PAUSA_MIN_MS + (Math.random() * (PAUSA_MAX_MS - PAUSA_MIN_MS)).toLong()
+
+    fun maxDia(ctx: Context): Int = Util.prefs(ctx).getInt("maxDia", MAX_DIA_DEF)
+
+    /** Cuántos se han mandado hoy (se reinicia solo al cambiar de día). */
+    fun enviadosHoy(ctx: Context): Int {
+        val p = Util.prefs(ctx)
+        return if (p.getString("cuentaFecha", "") == Agenda.hoy()) p.getInt("cuentaN", 0) else 0
+    }
+
+    fun quedanHoy(ctx: Context): Int = (maxDia(ctx) - enviadosHoy(ctx)).coerceAtLeast(0)
+
+    fun contar(ctx: Context) {
+        val n = enviadosHoy(ctx) + 1
+        Util.prefs(ctx).edit().putString("cuentaFecha", Agenda.hoy()).putInt("cuentaN", n).apply()
+    }
+}

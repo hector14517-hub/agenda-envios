@@ -107,23 +107,44 @@ class EnvioService : AccessibilityService() {
                 errLic?.let { throw Exception(it) }
                 if (lista.isEmpty()) { Util.log(this, "Sin recordatorios pendientes ($origen)"); return@Thread }
                 val pkg = Util.paqueteWA(this) ?: throw Exception("No encontré WhatsApp en este teléfono")
-                wl.acquire(10 * 60 * 1000L)
+                val quedanHoy = Limites.quedanHoy(this)
+                if (quedanHoy <= 0) {
+                    Util.log(this, "Límite diario alcanzado (${Limites.maxDia(this)}); faltan ${lista.size} para otro día")
+                    Util.avisar(this, "Hoy ya se mandó el máximo de recordatorios",
+                        "Para cuidar tu número de WhatsApp se mandan como máximo ${Limites.maxDia(this)} al día. Faltan ${lista.size}: mañana toca «Mandar ahora» o activa el envío diario.")
+                    return@Thread
+                }
+                val tanda = lista.take(quedanHoy)
+                // Tiempo suficiente para la tanda completa (pausas + espera de WhatsApp) más un margen.
+                wl.acquire(tanda.size * (Limites.PAUSA_MAX_MS + 25000L) + 2 * 60 * 1000L)
                 Thread.sleep(800)
                 if (getSystemService(KeyguardManager::class.java).isKeyguardLocked) {
                     main.post { esperarDesbloqueo(alcance, lista.size) }
                     return@Thread
                 }
                 val ok = mutableListOf<String>(); val fallas = mutableListOf<String>()
-                for (it in lista) {
-                    if (enviarUno(pkg, it)) { ok += it.citaId; Util.log(this, "Enviado: ${it.nombre} (${it.fecha} ${it.hora})") }
-                    else { fallas += it.nombre; Util.log(this, "No se pudo enviar: ${it.nombre}") }
-                    Thread.sleep(2500)
+                var fallasSeguidas = 0; var detenido = false
+                for ((i, it) in tanda.withIndex()) {
+                    if (enviarUno(pkg, it)) {
+                        ok += it.citaId; fallasSeguidas = 0; Limites.contar(this)
+                        Util.log(this, "Enviado: ${it.nombre} (${it.fecha} ${it.hora})")
+                    } else {
+                        fallas += it.nombre; fallasSeguidas++
+                        Util.log(this, "No se pudo enviar: ${it.nombre}")
+                        if (fallasSeguidas >= Limites.MAX_FALLAS_SEGUIDAS) { detenido = true; break }
+                    }
+                    if (i < tanda.size - 1) Thread.sleep(Limites.pausa())
                 }
                 main.post { performGlobalAction(GLOBAL_ACTION_HOME) }
                 if (ok.isNotEmpty()) Drive.modificar(this) { d -> Agenda.marcarEnviadas(d, ok); true }
-                Util.avisar(this, "Recordatorios enviados: ${ok.size} de ${lista.size}",
-                    if (fallas.isEmpty()) "Todo listo. Las respuestas SÍ/NO se anotarán solas en tu agenda."
-                    else "No se pudo enviar a: " + fallas.joinToString(", ") + ". Revisa sus números.")
+                val faltan = lista.size - ok.size - fallas.size
+                val partes = mutableListOf<String>()
+                partes += if (fallas.isEmpty()) "Las respuestas SÍ/NO se anotarán solas en tu agenda."
+                    else "No se pudo enviar a: " + fallas.joinToString(", ") + ". Revisa sus números."
+                if (detenido) partes += "Me detuve después de ${Limites.MAX_FALLAS_SEGUIDAS} fallas seguidas para no forzar WhatsApp. Abre WhatsApp, revisa que funcione y vuelve a intentar con «Mandar ahora»."
+                if (faltan > 0) partes += "Quedaron $faltan sin mandar" + (if (!detenido) " porque se llegó al máximo de ${Limites.maxDia(this)} por día" else "") + ". Mañana toca «Mandar ahora» o activa el envío diario."
+                if (detenido) Util.log(this, "Envío detenido tras ${Limites.MAX_FALLAS_SEGUIDAS} fallas seguidas")
+                Util.avisar(this, "Recordatorios enviados: ${ok.size} de ${lista.size}", partes.joinToString(" "))
             } catch (e: Exception) {
                 Util.log(this, "Error: " + (e.message ?: e.toString()))
                 Util.avisar(this, "No se enviaron tus recordatorios", e.message ?: "Error desconocido")

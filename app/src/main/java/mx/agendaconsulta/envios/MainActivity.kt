@@ -127,6 +127,9 @@ class MainActivity : Activity() {
                 p.edit().putString("wa", if (waBiz) "com.whatsapp" else "com.whatsapp.w4b").apply()
                 if (Util.paqueteWA(this) == (if (waBiz) "com.whatsapp.w4b" else "com.whatsapp")) Toast.makeText(this, "No está instalado", Toast.LENGTH_LONG).show()
                 pintar() },
+            texto("Para cuidar tu número, los recordatorios salen uno por uno con una pausa de " +
+                (Limites.PAUSA_MIN_MS / 1000) + " a " + (Limites.PAUSA_MAX_MS / 1000) + " segundos, y como máximo " +
+                Limites.maxDia(this) + " al día (hoy van " + Limites.enviadosHoy(this) + ").", 14f, color = Color.parseColor("#6b7385")),
             texto("Importante: a esa hora deja el teléfono desbloqueado (por ejemplo, cargando en tu escritorio). Si está bloqueado, te llega un aviso y se envían solos en cuanto lo desbloquees.", 14f, color = Color.parseColor("#b26a00")))
 
         // ---------- probar ----------
@@ -192,7 +195,7 @@ class MainActivity : Activity() {
         val s = EnvioService.inst
         if (s == null) { Toast.makeText(this, "Primero activa el paso 3 «Enviar mensajes»", Toast.LENGTH_LONG).show(); return }
         AlertDialog.Builder(this).setTitle("¿Mandar ahora?")
-            .setMessage("Se abrirá WhatsApp y se enviarán solos los recordatorios " + (if (alcance == "manana") "de mañana" else "de los próximos 7 días") + " que todavía no se han mandado. No toques el teléfono mientras termina.")
+            .setMessage("Se abrirá WhatsApp y se enviarán solos los recordatorios " + (if (alcance == "manana") "de mañana" else "de los próximos 7 días") + " que todavía no se han mandado. No toques el teléfono mientras termina (puede tardar unos minutos: hay una pausa entre cada mensaje para cuidar tu número).")
             .setPositiveButton("Sí, mandar") { _, _ -> s.ronda(alcance, "manual") }
             .setNegativeButton("Cancelar", null).show()
     }
