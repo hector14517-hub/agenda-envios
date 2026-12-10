@@ -89,6 +89,15 @@ Si tienes más de 40 pacientes por semana, puedes subir el máximo con «Cambiar
 
 ## Paso 5. Primera prueba
 
+**Primero, una prueba solo contigo** (no le llega nada a ningún paciente):
+
+1. En la tarjeta **Enviar ahora**, toca **Probar con un mensaje a mi propio número**.
+2. Escribe tu número de WhatsApp (10 dígitos) y toca **Enviar prueba**.
+3. No toques el teléfono: WhatsApp se abrirá y se cerrará solo.
+4. Debe llegarte el aviso «¡Funciona!» y el mensaje aparece en tu chat contigo mismo en WhatsApp.
+
+**Después, con tus pacientes:**
+
 1. Toca **Ver qué recordatorios faltan**: verás la lista de pacientes con cita en los próximos 7 días.
 2. Si la lista se ve bien, toca **Mandar ahora los de mañana**.
 3. No toques el teléfono mientras WhatsApp se abre y se cierra solo.

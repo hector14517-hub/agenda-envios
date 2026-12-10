@@ -7,6 +7,7 @@ La meta es comprobar que los recordatorios salen solos, sin fallas, y que las re
 
 - [ ] Instalaste la versión más nueva (en la app, abajo de todo, dice «versión 1.0.X»).
 - [ ] El recuadro de arriba de la app dice **«Todo listo»**.
+- [ ] El **mensaje de prueba a tu propio número** llegó bien.
 - [ ] Revisaste con «Ver qué recordatorios faltan» que la lista de pacientes sea correcta.
 
 ## Cada día de envío, anota

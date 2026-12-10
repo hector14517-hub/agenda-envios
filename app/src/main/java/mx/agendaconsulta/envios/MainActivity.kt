@@ -19,6 +19,7 @@ import android.view.Gravity
 import android.view.View
 import android.widget.Button
 import android.widget.CheckBox
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -158,6 +159,7 @@ class MainActivity : Activity() {
         // ---------- probar ----------
         tarjeta("Enviar ahora", null,
             texto("Revisa cuáles faltan por mandar o mándalos sin esperar al horario.", 15f),
+            boton("Probar con un mensaje a mi propio número", false) { probar() },
             boton("Ver qué recordatorios faltan", false) { revisar() },
             boton("Mandar ahora los de mañana") { confirmar("manana") },
             boton("Mandar ahora los de los próximos 7 días") { confirmar("semana") })
@@ -216,6 +218,28 @@ class MainActivity : Activity() {
             } catch (e: Exception) { e.message ?: "Error" }
             runOnUiThread { AlertDialog.Builder(this).setTitle("Recordatorios").setMessage(txt).setPositiveButton("Cerrar", null).show() }
         }.start()
+    }
+
+    private fun probar() {
+        val s = EnvioService.inst
+        if (s == null) { Toast.makeText(this, "Primero activa el paso 3 «Enviar mensajes»", Toast.LENGTH_LONG).show(); return }
+        val p = Util.prefs(this)
+        val campo = EditText(this).apply {
+            hint = "Tu número de WhatsApp (10 dígitos)"
+            inputType = android.text.InputType.TYPE_CLASS_PHONE
+            setText(p.getString("miTel", ""))
+        }
+        AlertDialog.Builder(this).setTitle("Mensaje de prueba")
+            .setMessage("Se mandará un mensaje solo a ti (a tu chat contigo mismo en WhatsApp). No toques el teléfono mientras se envía.")
+            .setView(campo)
+            .setPositiveButton("Enviar prueba") { _, _ ->
+                var tel = Agenda.soloDig(campo.text.toString())
+                if (tel.length == 10) tel = "52$tel"
+                if (tel.length < 11) { Toast.makeText(this, "Escribe tu número completo de 10 dígitos", Toast.LENGTH_LONG).show(); return@setPositiveButton }
+                p.edit().putString("miTel", campo.text.toString()).apply()
+                if (!s.prueba(tel)) Toast.makeText(this, "Hay un envío en curso; intenta en unos minutos", Toast.LENGTH_LONG).show()
+            }
+            .setNegativeButton("Cancelar", null).show()
     }
 
     private fun confirmar(alcance: String) {

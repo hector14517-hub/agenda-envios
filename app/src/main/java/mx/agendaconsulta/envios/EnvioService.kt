@@ -101,6 +101,37 @@ class EnvioService : AccessibilityService() {
 
     private val candado = Any()
 
+    /** Termina un envío y, si llegó otro mientras tanto, lo inicia. */
+    private fun liberar() {
+        val c = synchronized(candado) { ocupado = false; enCola.also { enCola = null } }
+        if (c != null) main.postDelayed({ ronda(c.first, c.second, c.third) }, 3000)
+    }
+
+    /**
+     * Manda un solo mensaje de prueba al número del propio psicólogo, para comprobar que todo
+     * funciona sin molestar a ningún paciente. No cuenta para el límite diario ni toca la agenda.
+     * Devuelve false si ya hay un envío en curso.
+     */
+    fun prueba(tel: String): Boolean {
+        synchronized(candado) { if (ocupado) return false; ocupado = true }
+        Thread {
+            try {
+                val pkg = Util.paqueteWA(this) ?: throw Exception("No encontré WhatsApp en este teléfono")
+                val texto = "✅ Mensaje de prueba de Agenda Envíos. Si te llegó, los recordatorios a tus pacientes funcionarán igual."
+                val ok = enviarUno(pkg, Agenda.Item("prueba", "Prueba", tel, texto, Agenda.hoy(), "00:00"))
+                main.post { performGlobalAction(GLOBAL_ACTION_HOME) }
+                Util.log(this, if (ok) "Mensaje de prueba enviado" else "No se pudo enviar el mensaje de prueba")
+                Util.avisar(this, if (ok) "¡Funciona! Mensaje de prueba enviado" else "No se pudo enviar el mensaje de prueba",
+                    if (ok) "Revisa tu chat contigo mismo en WhatsApp. La app está lista para mandar recordatorios."
+                    else "Revisa que el número sea el tuyo (10 dígitos), que WhatsApp funcione y que el paso 3 «Enviar mensajes» esté activo.")
+            } catch (e: Exception) {
+                Util.log(this, "Error en la prueba: " + (e.message ?: e.toString()))
+                Util.avisar(this, "No se pudo enviar el mensaje de prueba", e.message ?: "Error desconocido")
+            } finally { liberar() }
+        }.start()
+        return true
+    }
+
     /**
      * alcance: "semana" (7 días) o "manana" (1 día).
      * desdeOrig: primer día de citas a recordar cuando el envío es atrasado o pospuesto,
@@ -225,8 +256,7 @@ class EnvioService : AccessibilityService() {
                 Util.avisar(this, "No se enviaron tus recordatorios", e.message ?: "Error desconocido")
             } finally {
                 if (wl.isHeld) wl.release()
-                val c = synchronized(candado) { ocupado = false; enCola.also { enCola = null } }
-                if (c != null) main.postDelayed({ ronda(c.first, c.second, c.third) }, 3000)
+                liberar()
             }
         }.start()
     }
