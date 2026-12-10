@@ -98,12 +98,16 @@ class EnvioService : AccessibilityService() {
                 val (desde, hasta) = Util.rango(alcance)
                 var lista = emptyList<Agenda.Item>()
                 var errLic: String? = null
+                val sinAnotar = EnviadosLocal.todos(this)
                 Drive.modificar(this) { d ->
+                    // Primero se anotan los que ya se enviaron en una vuelta anterior pero no se guardaron.
+                    if (sinAnotar.isNotEmpty()) Agenda.marcarEnviadas(d, sinAnotar)
                     errLic = Agenda.licencia(d)
                     val n = if (errLic == null) Agenda.generar(d, desde, hasta) else 0
                     lista = Agenda.pendientes(d, desde, hasta)
-                    n > 0
+                    n > 0 || sinAnotar.isNotEmpty()
                 }
+                EnviadosLocal.quitar(this, sinAnotar)
                 errLic?.let { throw Exception(it) }
                 if (lista.isEmpty()) { Util.log(this, "Sin recordatorios pendientes ($origen)"); return@Thread }
                 val pkg = Util.paqueteWA(this) ?: throw Exception("No encontré WhatsApp en este teléfono")
@@ -130,6 +134,7 @@ class EnvioService : AccessibilityService() {
                     if (kg.isKeyguardLocked) { bloqueado = true; break }
                     if (enviarUno(pkg, it)) {
                         ok += it.citaId; fallasSeguidas = 0; Limites.contar(this)
+                        EnviadosLocal.agregar(this, it.citaId) // por si luego falla el internet
                         Util.log(this, "Enviado: ${it.nombre} (${it.fecha} ${it.hora})")
                     } else if (kg.isKeyguardLocked) {
                         bloqueado = true; break // no fue culpa del número: se bloqueó la pantalla
@@ -141,7 +146,16 @@ class EnvioService : AccessibilityService() {
                     if (i < tanda.size - 1) Thread.sleep(Limites.pausa())
                 }
                 main.post { performGlobalAction(GLOBAL_ACTION_HOME) }
-                if (ok.isNotEmpty()) Drive.modificar(this) { d -> Agenda.marcarEnviadas(d, ok); true }
+                var sinGuardar = false
+                if (ok.isNotEmpty()) try {
+                    Drive.modificar(this) { d -> Agenda.marcarEnviadas(d, ok); true }
+                    EnviadosLocal.quitar(this, ok)
+                } catch (e: Exception) {
+                    // Los mensajes sí salieron; solo falta anotarlos. Quedan guardados en el teléfono
+                    // y se anotan en la siguiente vuelta, sin volver a mandarlos.
+                    sinGuardar = true
+                    Util.log(this, "Enviados, pero no pude anotarlos en tu agenda (" + (e.message ?: "sin internet") + "). Se anotarán después.")
+                }
                 if (bloqueado) {
                     val resto = lista.size - ok.size - fallas.size
                     Util.log(this, "Se bloqueó el teléfono a medio envío: ${ok.size} enviados, faltan $resto")
@@ -154,6 +168,7 @@ class EnvioService : AccessibilityService() {
                     else "No se pudo enviar a: " + fallas.joinToString(", ") + ". Revisa sus números."
                 if (detenido) partes += "Me detuve después de ${Limites.MAX_FALLAS_SEGUIDAS} fallas seguidas para no forzar WhatsApp. Abre WhatsApp, revisa que funcione y vuelve a intentar con «Mandar ahora»."
                 if (faltan > 0) partes += "Quedaron $faltan sin mandar" + (if (!detenido) " porque se llegó al máximo de ${Limites.maxDia(this)} por día" else "") + ". Mañana toca «Mandar ahora» o activa el envío diario."
+                if (sinGuardar) partes += "Aún no se anotaron como enviados en tu agenda (falló el internet); se anotarán solos después."
                 if (detenido) Util.log(this, "Envío detenido tras ${Limites.MAX_FALLAS_SEGUIDAS} fallas seguidas")
                 Util.avisar(this, "Recordatorios enviados: ${ok.size} de ${lista.size}", partes.joinToString(" "))
             } catch (e: Exception) {

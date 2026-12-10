@@ -162,3 +162,21 @@ object Limites {
         Util.prefs(ctx).edit().putString("cuentaFecha", Agenda.hoy()).putInt("cuentaN", n).apply()
     }
 }
+
+/**
+ * Recordatorios ya enviados por WhatsApp que todavía no se pudieron anotar en la agenda
+ * de Google Drive (por ejemplo, porque se fue el internet justo después de enviar).
+ * Se guardan en el teléfono para no volver a mandárselos al paciente, y se anotan
+ * en la agenda en cuanto haya conexión.
+ */
+object EnviadosLocal {
+    private const val CLAVE = "enviadosSinAnotar"
+    fun todos(ctx: Context): Set<String> = Util.prefs(ctx).getStringSet(CLAVE, emptySet())!!.toSet()
+    @Synchronized fun agregar(ctx: Context, id: String) {
+        Util.prefs(ctx).edit().putStringSet(CLAVE, todos(ctx) + id).commit()
+    }
+    @Synchronized fun quitar(ctx: Context, ids: Collection<String>) {
+        if (ids.isEmpty()) return
+        Util.prefs(ctx).edit().putStringSet(CLAVE, todos(ctx) - ids.toSet()).commit()
+    }
+}

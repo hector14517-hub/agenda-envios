@@ -205,7 +205,8 @@ class MainActivity : Activity() {
                 Agenda.licencia(d)?.let { throw Exception(it) }
                 val (a, b) = Util.rango("semana")
                 Agenda.generar(d, a, b)
-                val l = Agenda.pendientes(d, a, b)
+                val yaEnviados = EnviadosLocal.todos(this)
+                val l = Agenda.pendientes(d, a, b).filter { it.citaId !in yaEnviados }
                 if (l.isEmpty()) "No falta ningún recordatorio para los próximos 7 días."
                 else "Faltan ${l.size}:\n\n" + l.joinToString("\n") { "• " + Agenda.DIAS[Agenda.dowJs(it.fecha)] + " " + it.fecha.takeLast(2) + ", " + Agenda.horaTxt(it.hora) + " — " + it.nombre }
             } catch (e: Exception) { e.message ?: "Error" }
