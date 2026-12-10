@@ -21,6 +21,21 @@ class AgendaTest {
             assertEquals("«$t»", "Reagendar", Agenda.clasificar(t))
     }
 
+    @Test fun respuestasEnMayusculasConAcento() {
+        assertEquals("Confirmada", Agenda.clasificar("SÍ"))
+        assertEquals("Reagendar", Agenda.clasificar("NO"))
+    }
+
+    @Test fun respuestasConSaludoOAgradecimiento() {
+        for (t in listOf("Buenas tardes, sí", "Hola! Sí, gracias", "Buen día. Confirmo", "Gracias, ahí estaré",
+                "Muchas gracias, sí asistiré", "Hola buenas noches, sí", "Bueno sí"))
+            assertEquals("«$t»", "Confirmada", Agenda.clasificar(t))
+        for (t in listOf("Buenas tardes, no voy a poder", "Hola, no puedo esta semana", "Gracias, no"))
+            assertEquals("«$t»", "Reagendar", Agenda.clasificar(t))
+        for (t in listOf("Hola", "Buenas tardes", "Gracias", "Bueno, no sé", "Hola, ¿me puede llamar?"))
+            assertNull("«$t»", Agenda.clasificar(t))
+    }
+
     @Test fun respuestasQueNoSeAdivinan() {
         for (t in listOf("No sé todavía", "No hay problema", "no te preocupes", "Hola, ¿a qué hora era?", "Silvia te manda saludos", "Oka, luego le digo"))
             assertNull("«$t»", Agenda.clasificar(t))

@@ -137,8 +137,10 @@ object Agenda {
 
     // ---------- respuestas ----------
     private val FIN = "(?=[\\s,.!?:;)]|$)"
-    private val SI = Regex("^\\s*[¡!]?\\s*((s[ií]+|claro|confirm\\w*|ok(ay)?|va|de acuerdo|perfecto|ah[ií] (estar[ée]|nos vemos))$FIN|👍|✅)", RegexOption.IGNORE_CASE)
-    private val NO = Regex("^\\s*[¡!]?\\s*no+p?$FIN(?!\\s+(s[eé]|hay problema|te preocupes))", RegexOption.IGNORE_CASE)
+    // Saludo o agradecimiento opcional al inicio: «Buenas tardes, sí», «Gracias, ahí estaré».
+    private val SAL = "(?:(?:hola|buen[oa]?s?(?:\\s+(?:d[ií]as?|tardes|noches))?|(?:muchas\\s+)?gracias)[\\s,.!¡]*)*"
+    private val SI = Regex("^\\s*$SAL[¡!]?\\s*((s[ií]+|claro|confirm\\w*|ok(ay)?|va|de acuerdo|perfecto|ah[ií] (estar[ée]|nos vemos))$FIN|👍|✅)", RegexOption.IGNORE_CASE)
+    private val NO = Regex("^\\s*$SAL[¡!]?\\s*no+p?$FIN(?!\\s+(s[eé]|hay problema|te preocupes))", RegexOption.IGNORE_CASE)
     fun clasificar(t: String): String? = when {
         SI.containsMatchIn(t) -> "Confirmada"
         NO.containsMatchIn(t) -> "Reagendar"
