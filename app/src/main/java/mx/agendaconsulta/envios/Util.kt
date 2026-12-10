@@ -95,7 +95,9 @@ object Programador {
         val p = Util.prefs(ctx)
         val previsto = p.getLong(clave, 0L)
         val ahora = System.currentTimeMillis()
-        if (previsto in (ahora - ventana)..(ahora - 60_000L)) {
+        // Está por sonar (en los próximos 2 minutos): se respeta, para no pasarlo a la otra semana.
+        if (previsto in ahora..(ahora + 120_000L)) return previsto to null
+        if (previsto in (ahora - ventana) until ahora) {
             Util.log(ctx, "Se perdió un envío programado (teléfono apagado o en ahorro de batería); se hará en $retrasoMin minutos")
             // Se recuerdan las citas que tocaban en el envío perdido (a partir del día siguiente a cuando debió salir).
             val desde = Agenda.addD(Agenda.ymd(Calendar.getInstance().apply { timeInMillis = previsto }), 1)
@@ -122,10 +124,9 @@ object Programador {
     fun programar(ctx: Context) {
         val p = Util.prefs(ctx)
         val am = ctx.getSystemService(AlarmManager::class.java)
-        val sem = pi(ctx, "semana", 1); val dia = pi(ctx, "manana", 2); val rev = pi(ctx, "revision", 5)
-        am.cancel(sem); am.cancel(dia); am.cancel(rev)
-        // Revisión diaria (9:30 am) de que los permisos sigan activos: algunas marcas los apagan solas.
-        if (p.getBoolean("semOn", true) || p.getBoolean("diaOn", false)) poner(ctx, siguiente(null, "09:30"), rev)
+        val sem = pi(ctx, "semana", 1); val dia = pi(ctx, "manana", 2)
+        am.cancel(sem); am.cancel(dia)
+        programarRevision(ctx)
         if (p.getBoolean("semOn", true)) {
             val (t, desde) = cuando(ctx, "proxSem", siguiente(p.getInt("semDia", Calendar.SUNDAY), p.getString("semHora", "19:00")!!), 2 * 86_400_000L, 2)
             poner(ctx, t, if (desde == null) sem else pi(ctx, "semana", 1, desde))
@@ -135,6 +136,14 @@ object Programador {
             val (t, desde) = cuando(ctx, "proxDia", siguiente(null, p.getString("diaHora", "10:00")!!), 12 * 3_600_000L, 4)
             poner(ctx, t, if (desde == null) dia else pi(ctx, "manana", 2, desde))
         } else p.edit().remove("proxDia").apply()
+    }
+
+    /** Revisión diaria (9:30 am) de que los permisos sigan activos: algunas marcas los apagan solas. */
+    fun programarRevision(ctx: Context) {
+        val p = Util.prefs(ctx)
+        val rev = pi(ctx, "revision", 5)
+        ctx.getSystemService(AlarmManager::class.java).cancel(rev)
+        if (p.getBoolean("semOn", true) || p.getBoolean("diaOn", false)) poner(ctx, siguiente(null, "09:30"), rev)
     }
 
     fun descripcion(ctx: Context): String {
@@ -158,7 +167,7 @@ class AlarmaReceiver : BroadcastReceiver() {
                 Util.avisar(ctx, "Agenda Envíos necesita tu atención",
                     "Android apagó el permiso " + faltan.joinToString(" y ") + ". Abre la app y vuelve a activarlo para que los recordatorios salgan solos.", 6)
             }
-            Programador.programar(ctx)
+            Programador.programarRevision(ctx) // solo la revisión: no se tocan los envíos programados
             return
         }
         val desde = i.getStringExtra("desde")
