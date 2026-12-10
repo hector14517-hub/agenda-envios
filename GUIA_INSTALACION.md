@@ -83,6 +83,7 @@ En la tarjeta **5. ¿Cuándo los mando?**:
 Si a esa hora el teléfono estaba **apagado**, al encenderlo la app manda los pendientes sola (si fue en los últimos 2 días). Para no molestar a tus pacientes, los envíos automáticos **solo salen de 8:00 am a 9:00 pm**; fuera de ese horario se dejan para las 8:00 am.
 
 **Para cuidar tu número de WhatsApp**, la app manda los mensajes de uno en uno con una pausa de 8 a 20 segundos entre cada uno, y como máximo 40 por día. Por eso un envío de 20 recordatorios tarda unos 5 minutos: es normal.
+Si tienes más de 40 pacientes por semana, puedes subir el máximo con «Cambiar máximo de mensajes por día», o mejor activar también el **envío diario** para repartirlos.
 
 ---
 
@@ -108,5 +109,8 @@ Si a esa hora el teléfono estaba **apagado**, al encenderlo la app manda los pe
 | «Me detuve después de 3 fallas seguidas» | Abre WhatsApp y revisa que funcione (que no pida actualizarse ni verificar el número). Luego toca «Mandar ahora». |
 | «Hoy ya se mandó el máximo de recordatorios» | Es una protección. Al día siguiente toca «Mandar ahora» o activa el envío diario. |
 | No llegó ningún aviso a la hora del envío | Revisa la tarjeta 4 y los ajustes de batería de tu marca de teléfono (arriba). |
+
+Si pides ayuda, menciona tu **número de versión** (aparece hasta abajo de la app, por ejemplo «versión 1.0.12»).
+Por privacidad, **no compartas nombres ni teléfonos de tus pacientes** en capturas o mensajes.
 
 ¿Sigues con dudas? Escríbenos y con gusto te ayudamos.
