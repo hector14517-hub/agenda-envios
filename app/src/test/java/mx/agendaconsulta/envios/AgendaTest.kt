@@ -57,7 +57,8 @@ class AgendaTest {
     @Test fun formasAntiguasDeCelularEnMexico() {
         assertEquals("525500000000", Agenda.telWA(agenda(), "044 55 0000 0000"))
         assertEquals("525500000000", Agenda.telWA(agenda(), "045 55 0000 0000"))
-        assertEquals("525500000000", Agenda.telWA(agenda(), "1 55 0000 0000"))
+        // Un número de Estados Unidos/Canadá guardado con +1 no se cambia a México.
+        assertEquals("12145550000", Agenda.telWA(agenda(), "+1 214 555 0000"))
         assertEquals("525500000000", Agenda.telWA(agenda(), "+52 1 55 0000 0000"))
         // En otro país no se tocan.
         assertEquals("15550000000", Agenda.telWA(agenda("1"), "1 555 000 0000"))
