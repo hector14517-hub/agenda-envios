@@ -19,4 +19,4 @@ jobs:
         with:
           gradle-version: '8.9'
       - name: Compilar versión de prueba
-        run: gradle assembleDebug --no-daemon --stacktrace
+        run: gradle assembleDebug testDebugUnitTest --no-daemon --stacktrace
