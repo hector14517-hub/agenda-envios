@@ -3,6 +3,7 @@
 App Android que manda por WhatsApp los recordatorios de las citas de **Agenda de Consulta** y anota sola quién confirmó (SÍ) o pidió cambio (NO).
 
 - 📘 **¿Vas a instalarla?** Sigue la [Guía de instalación](GUIA_INSTALACION.md).
+- 🧪 Lista de revisión para la [prueba piloto](PRUEBA_PILOTO.md).
 - ⬇️ La versión más reciente está en [Releases](../../releases/latest) (archivo `AgendaEnvios.apk`).
 
 ## Para quien mantiene el proyecto
