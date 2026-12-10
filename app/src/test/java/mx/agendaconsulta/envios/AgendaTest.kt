@@ -124,4 +124,40 @@ class AgendaTest {
         assertEquals(1, despues.size)
         assertTrue(despues[0].fecha == "2026-12-14")
     }
+
+    // ---------- ¿a qué cita responde? ----------
+    private fun agendaConCitas(): JSONObject {
+        val d = agenda()
+        val manana = Agenda.addD(Agenda.hoy(), 1)
+        Agenda.arr(d, "pacientes").put(paciente("p1", "Laura Ejemplo Prueba") { put("tel1", "55 1111 0000") })
+        Agenda.arr(d, "pacientes").put(paciente("p2", "Pedro Inventado") { put("tel1", "55 2222 0000") })
+        Agenda.arr(d, "pacientes").put(paciente("p3", "Pedro Ficticio") { put("tel1", "55 3333 0000") })
+        for ((cid, pid, enviado) in listOf(Triple("c1", "p1", true), Triple("c2", "p2", true), Triple("c3", "p3", true)))
+            Agenda.arr(d, "citas").put(JSONObject().apply {
+                put("id", cid); put("pid", pid); put("fecha", manana); put("hora", "16:00"); put("estado", "Pendiente")
+                put("enviado", if (enviado) "2026-01-01T10:00:00" else JSONObject.NULL)
+            })
+        return d
+    }
+
+    @Test fun identificaPorNombreDelContacto() {
+        val d = agendaConCitas()
+        assertEquals("c1", Agenda.str(Agenda.identificar(d, "Laura Ejemplo")!!, "id"))
+        assertEquals("c1", Agenda.str(Agenda.identificar(d, "Laura (2 mensajes)")!!, "id"))
+    }
+
+    @Test fun identificaPorNumeroSiNoEstaGuardado() {
+        val d = agendaConCitas()
+        assertEquals("c2", Agenda.str(Agenda.identificar(d, "+52 1 55 2222 0000")!!, "id"))
+    }
+
+    @Test fun noAdivinaSiHayDosPacientesConElMismoNombre() {
+        assertNull(Agenda.identificar(agendaConCitas(), "Pedro"))
+    }
+
+    @Test fun ignoraCitasALasQueNoSeLesMandoRecordatorio() {
+        val d = agendaConCitas()
+        Agenda.citas(d).first { Agenda.str(it, "id") == "c1" }.put("enviado", JSONObject.NULL)
+        assertNull(Agenda.identificar(d, "Laura"))
+    }
 }
