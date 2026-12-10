@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="desc_acc">Permite que Agenda Envíos oprima el botón Enviar de WhatsApp para mandar los recordatorios de tus citas. Solo actúa dentro de WhatsApp y solo cuando la app está enviando recordatorios.</string>
+</resources>

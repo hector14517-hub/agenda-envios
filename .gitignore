@@ -1,0 +1,9 @@
+# Archivos que se generan al compilar: no se guardan en el repositorio
+build/
+app/build/
+.gradle/
+local.properties
+*.apk
+# Nunca subir la llave de firma
+*.jks
+*.keystore
