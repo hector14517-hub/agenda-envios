@@ -27,11 +27,15 @@ class RespuestasService : NotificationListenerService() {
         }
     }
 
-    /** Guarda solo las respuestas ya anotadas en la agenda (las que siguen en la cola, no). */
-    private fun guardarVistos() {
-        val porAnotar = synchronized(cola) { cola.map { it.third }.toSet() }
-        val l = synchronized(cola) { vistos.entries.filter { it.key !in porAnotar }.map { it.key + "\t" + it.value }.toSet() }
-        Util.prefs(this).edit().putStringSet("respVistas", l).apply()
+    /** Agrega a lo guardado en el teléfono solo las respuestas que ya quedaron anotadas en la agenda. */
+    private fun guardarVistos(claves: Collection<String>) = synchronized(cola) {
+        val ahora = System.currentTimeMillis()
+        val p = Util.prefs(this)
+        val guardadas = p.getStringSet("respVistas", emptySet())!!.filter { l ->
+            (l.substringAfterLast('\t').toLongOrNull() ?: 0L) > ahora
+        }.toMutableSet()
+        for (k in claves) vistos[k]?.let { guardadas += k + "\t" + it }
+        p.edit().putStringSet("respVistas", guardadas).apply()
     }
     private val h = Handler(Looper.getMainLooper())
 
@@ -98,7 +102,7 @@ class RespuestasService : NotificationListenerService() {
                     }
                     cambio
                 }
-                guardarVistos() // ya quedaron en la agenda: no volver a anotarlas aunque WhatsApp las repita
+                guardarVistos(lote.map { it.third }) // ya quedaron en la agenda: no volver a anotarlas aunque WhatsApp las repita
                 notas.forEach { Util.log(this, it) }
                 // Aviso inmediato: quien responde NO necesita que el psicólogo lo contacte.
                 if (cambios.isNotEmpty()) Util.avisar(this,
