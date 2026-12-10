@@ -37,6 +37,14 @@ object Util {
         try { nm.notify(id, b.build()) } catch (e: SecurityException) {}
     }
 
+    /** ¿Están activos los permisos «Enviar mensajes» (accesibilidad) y «Leer las respuestas»? */
+    fun permisoEnviar(ctx: Context): Boolean = android.provider.Settings.Secure.getString(ctx.contentResolver,
+        android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
+        ?.contains(android.content.ComponentName(ctx, EnvioService::class.java).flattenToString()) == true
+    fun permisoRespuestas(ctx: Context): Boolean = android.provider.Settings.Secure.getString(ctx.contentResolver,
+        "enabled_notification_listeners")
+        ?.contains(android.content.ComponentName(ctx, RespuestasService::class.java).flattenToString()) == true
+
     fun paqueteWA(ctx: Context): String? {
         val pm = ctx.packageManager
         val pref = prefs(ctx).getString("wa", "com.whatsapp")!!
@@ -114,8 +122,10 @@ object Programador {
     fun programar(ctx: Context) {
         val p = Util.prefs(ctx)
         val am = ctx.getSystemService(AlarmManager::class.java)
-        val sem = pi(ctx, "semana", 1); val dia = pi(ctx, "manana", 2)
-        am.cancel(sem); am.cancel(dia)
+        val sem = pi(ctx, "semana", 1); val dia = pi(ctx, "manana", 2); val rev = pi(ctx, "revision", 5)
+        am.cancel(sem); am.cancel(dia); am.cancel(rev)
+        // Revisión diaria (9:30 am) de que los permisos sigan activos: algunas marcas los apagan solas.
+        if (p.getBoolean("semOn", true) || p.getBoolean("diaOn", false)) poner(ctx, siguiente(null, "09:30"), rev)
         if (p.getBoolean("semOn", true)) {
             val (t, desde) = cuando(ctx, "proxSem", siguiente(p.getInt("semDia", Calendar.SUNDAY), p.getString("semHora", "19:00")!!), 2 * 86_400_000L, 2)
             poner(ctx, t, if (desde == null) sem else pi(ctx, "semana", 1, desde))
@@ -139,6 +149,18 @@ object Programador {
 class AlarmaReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, i: Intent) {
         val alcance = i.getStringExtra("alcance") ?: "semana"
+        if (alcance == "revision") {
+            val faltan = mutableListOf<String>()
+            if (!Util.permisoEnviar(ctx)) faltan += "«Enviar mensajes»"
+            if (!Util.permisoRespuestas(ctx)) faltan += "«Leer las respuestas»"
+            if (faltan.isNotEmpty()) {
+                Util.log(ctx, "Revisión diaria: falta el permiso " + faltan.joinToString(" y "))
+                Util.avisar(ctx, "Agenda Envíos necesita tu atención",
+                    "Android apagó el permiso " + faltan.joinToString(" y ") + ". Abre la app y vuelve a activarlo para que los recordatorios salgan solos.", 6)
+            }
+            Programador.programar(ctx)
+            return
+        }
         val desde = i.getStringExtra("desde")
         // La alarma ya sonó: se borra la hora guardada para no tomarla como «envío perdido».
         Util.prefs(ctx).edit().remove(if (alcance == "manana") "proxDia" else "proxSem").apply()

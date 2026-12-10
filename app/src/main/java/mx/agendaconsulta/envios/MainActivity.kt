@@ -4,7 +4,6 @@ import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
 import android.app.TimePickerDialog
-import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
@@ -64,10 +63,8 @@ class MainActivity : Activity() {
     }
 
     // ---------- estado de permisos ----------
-    private fun leeNotificaciones() = Settings.Secure.getString(contentResolver, "enabled_notification_listeners")
-        ?.contains(ComponentName(this, RespuestasService::class.java).flattenToString()) == true
-    private fun accesibilidad() = Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
-        ?.contains(ComponentName(this, EnvioService::class.java).flattenToString()) == true
+    private fun leeNotificaciones() = Util.permisoRespuestas(this)
+    private fun accesibilidad() = Util.permisoEnviar(this)
     private fun bateria() = getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
 
     private fun pintar() {

@@ -10,7 +10,7 @@ Lista de trabajo para las siguientes noches, de mayor a menor prioridad. Las mar
 
 ## Confiabilidad
 
-- [ ] Si Android apaga el permiso «Enviar mensajes» (pasa en algunas marcas después de actualizar), avisar el mismo día y no hasta la hora del envío.
+- [x] Si Android apaga el permiso «Enviar mensajes» o «Leer las respuestas», avisar el mismo día (revisión diaria a las 9:30 am).
 - [ ] Registro de errores más detallado, que el psicólogo pueda mandar con un botón sin datos de pacientes.
 - [ ] Revisar qué pasa si WhatsApp cambia el diseño de su botón «Enviar» (hoy se busca por nombre interno y por texto «Enviar»/«Send»).
 
