@@ -11,7 +11,11 @@ import android.service.notification.StatusBarNotification
 class RespuestasService : NotificationListenerService() {
     private val WA = setOf("com.whatsapp", "com.whatsapp.w4b")
     private val cola = mutableListOf<Pair<String, String>>()
-    private val vistos = LinkedHashSet<String>()
+    // Clave del mensaje → cuándo se vio. WhatsApp vuelve a publicar la misma notificación
+    // varias veces; se ignora solo si se repite en poco tiempo, para que un «Sí» de la
+    // semana siguiente sí se anote.
+    private val vistos = LinkedHashMap<String, Long>()
+    private val VENTANA_MS = 60 * 60 * 1000L
     private val h = Handler(Looper.getMainLooper())
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
@@ -30,8 +34,11 @@ class RespuestasService : NotificationListenerService() {
         if (Agenda.clasificar(texto) == null) return
         val clave = "$titulo|$texto"
         synchronized(cola) {
-            if (!vistos.add(clave)) return
-            while (vistos.size > 200) vistos.remove(vistos.first())
+            val ahora = System.currentTimeMillis()
+            vistos.entries.removeAll { ahora - it.value > VENTANA_MS }
+            if (vistos.containsKey(clave)) return
+            vistos[clave] = ahora
+            while (vistos.size > 200) vistos.remove(vistos.keys.first())
             cola += titulo to texto
         }
         h.removeCallbacksAndMessages(null)

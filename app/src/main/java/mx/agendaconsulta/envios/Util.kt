@@ -77,13 +77,34 @@ object Programador {
         else am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, cuando, p)
     }
 
+    /**
+     * Si el teléfono estaba apagado (o Android no dejó correr la alarma) a la hora del envío,
+     * la hora guardada ya pasó: en vez de esperar a la siguiente semana, se manda en 2 minutos.
+     * Solo se recupera si el envío perdido es reciente (máx. [ventana] ms).
+     */
+    private fun cuando(ctx: Context, clave: String, normal: Long, ventana: Long): Long {
+        val p = Util.prefs(ctx)
+        val previsto = p.getLong(clave, 0L)
+        val ahora = System.currentTimeMillis()
+        if (previsto in (ahora - ventana)..(ahora - 60_000L)) {
+            Util.log(ctx, "Se perdió un envío programado (teléfono apagado o en ahorro de batería); se hará en 2 minutos")
+            return ahora + 2 * 60_000L
+        }
+        p.edit().putLong(clave, normal).apply()
+        return normal
+    }
+
     fun programar(ctx: Context) {
         val p = Util.prefs(ctx)
         val am = ctx.getSystemService(AlarmManager::class.java)
         val sem = pi(ctx, "semana", 1); val dia = pi(ctx, "manana", 2)
         am.cancel(sem); am.cancel(dia)
-        if (p.getBoolean("semOn", true)) poner(ctx, siguiente(p.getInt("semDia", Calendar.SUNDAY), p.getString("semHora", "19:00")!!), sem)
-        if (p.getBoolean("diaOn", false)) poner(ctx, siguiente(null, p.getString("diaHora", "10:00")!!), dia)
+        if (p.getBoolean("semOn", true))
+            poner(ctx, cuando(ctx, "proxSem", siguiente(p.getInt("semDia", Calendar.SUNDAY), p.getString("semHora", "19:00")!!), 2 * 86_400_000L), sem)
+        else p.edit().remove("proxSem").apply()
+        if (p.getBoolean("diaOn", false))
+            poner(ctx, cuando(ctx, "proxDia", siguiente(null, p.getString("diaHora", "10:00")!!), 12 * 3_600_000L), dia)
+        else p.edit().remove("proxDia").apply()
     }
 
     fun descripcion(ctx: Context): String {
@@ -98,6 +119,8 @@ object Programador {
 class AlarmaReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, i: Intent) {
         val alcance = i.getStringExtra("alcance") ?: "semana"
+        // La alarma ya sonó: se borra la hora guardada para no tomarla como «envío perdido».
+        Util.prefs(ctx).edit().remove(if (alcance == "manana") "proxDia" else "proxSem").apply()
         val s = EnvioService.inst
         if (s == null) {
             Util.log(ctx, "No se envió: falta el permiso «Enviar mensajes»")
