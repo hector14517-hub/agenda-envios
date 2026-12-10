@@ -8,6 +8,8 @@ Lista de trabajo para las siguientes noches, de mayor a menor prioridad. Las mar
 - [ ] Guía con capturas de pantalla (por ahora solo tiene texto).
 - [ ] Probar la guía de instalación en un Android 14 o 15 y en las marcas más comunes (Samsung, Xiaomi, Motorola).
 
+- [ ] Ajustar los límites (40 al día, pausa de 8 a 20 s) con lo que se observe en el piloto: son valores prudentes, pero WhatsApp no publica cifras exactas.
+
 ## Confiabilidad
 
 - [x] Si Android apaga el permiso «Enviar mensajes» o «Leer las respuestas», avisar el mismo día (revisión diaria a las 9:30 am).
