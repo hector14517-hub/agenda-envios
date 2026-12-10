@@ -86,7 +86,11 @@ class RespuestasService : NotificationListenerService() {
                     for ((titulo, texto, _) in lote) {
                         val c = Agenda.identificar(d, titulo)
                         val est = Agenda.clasificar(texto)
-                        if (c == null || est == null) { notas += "No identifiqué a «$titulo»"; continue }
+                        if (c == null || est == null) {
+                            // Solo se anota si parece un paciente; los «sí» u «ok» de amigos o familia no se registran.
+                            if (Agenda.candidatos(d, titulo).isNotEmpty()) notas += "Respuesta de «$titulo» sin un recordatorio reciente al cual anotarla"
+                            continue
+                        }
                         c.put("estado", est)
                         c.put("resp", texto.take(120) + " · " + Agenda.ahoraCorto())
                         c.put("u", System.currentTimeMillis())

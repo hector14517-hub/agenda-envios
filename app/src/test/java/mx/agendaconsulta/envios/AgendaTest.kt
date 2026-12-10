@@ -171,4 +171,11 @@ class AgendaTest {
         Agenda.citas(d).first { Agenda.str(it, "id") == "c1" }.put("enviado", JSONObject.NULL)
         assertNull(Agenda.identificar(d, "Laura"))
     }
+
+    @Test fun contactosQueNoSonPacientesNoSonCandidatos() {
+        val d = agendaConCitas()
+        assertTrue(Agenda.candidatos(d, "Mamá").isEmpty())
+        assertTrue(Agenda.candidatos(d, "+52 55 9999 0000").isEmpty())
+        assertEquals(setOf("p2", "p3"), Agenda.candidatos(d, "Pedro"))
+    }
 }

@@ -181,15 +181,20 @@ object Agenda {
     }
 
     /** Busca la cita a la que responde quien escribe (por nombre del contacto o por número). */
-    fun identificar(d: JSONObject, titulo: String): JSONObject? {
+    /** Ids de los pacientes que podrían ser quien escribe (por nombre del contacto o por número). */
+    fun candidatos(d: JSONObject, titulo: String): Set<String> {
         val limpio = titulo.replace(Regex("\\s*\\(\\d+ mensajes?\\)\\s*$", RegexOption.IGNORE_CASE), "")
         val dig = soloDig(limpio)
         val tt = tokens(limpio)
-        val cand = pacientes(d).filter { p ->
+        return pacientes(d).filter { p ->
             if (dig.length >= 10) soloDig(str(p, "tel1")).takeLast(10) == dig.takeLast(10) ||
                 soloDig(str(p, "tel2")).takeLast(10) == dig.takeLast(10)
             else tt.isNotEmpty() && tokens(str(p, "nombre")).let { pn -> tt.all { it in pn } }
         }.map { str(it, "id") }.toSet()
+    }
+
+    fun identificar(d: JSONObject, titulo: String): JSONObject? {
+        val cand = candidatos(d, titulo)
         if (cand.isEmpty()) return null
         val hoy = hoy()
         val cs = citas(d).filter { c ->
