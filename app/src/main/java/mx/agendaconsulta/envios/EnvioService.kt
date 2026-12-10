@@ -89,6 +89,13 @@ class EnvioService : AccessibilityService() {
     /** alcance: "semana" (7 días siguientes) o "manana". */
     fun ronda(alcance: String, origen: String) {
         if (ocupado) return
+        // Nada de mensajes automáticos de madrugada (p. ej. si el teléfono se encendió o
+        // desbloqueó a las 3 am): se deja para las 8:00 am. El envío manual sí se respeta.
+        if (origen != "manual" && !Programador.horaPermitida()) {
+            Programador.posponer(this, alcance)
+            Util.log(this, "Fuera de horario ($origen): los recordatorios se mandarán a las ${Programador.HORA_INICIO}:00 am")
+            return
+        }
         ocupado = true
         Thread {
             val pm = getSystemService(PowerManager::class.java)

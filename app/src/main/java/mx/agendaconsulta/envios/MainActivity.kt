@@ -227,6 +227,8 @@ class MainActivity : Activity() {
         val (h, m) = Util.prefs(this).getString(clave, def)!!.split(":").map { it.toInt() }
         TimePickerDialog(this, { _, hh, mm ->
             Util.prefs(this).edit().putString(clave, String.format("%02d:%02d", hh, mm)).apply()
+            if (hh !in Programador.HORA_INICIO until Programador.HORA_FIN)
+                Toast.makeText(this, "Ojo: para no molestar a tus pacientes, los envíos automáticos solo salen de 8:00 am a 9:00 pm. A esa hora se dejarán para las 8:00 am.", Toast.LENGTH_LONG).show()
             Programador.programar(this); luego?.invoke(); pintar()
         }, h, m, false).show()
     }

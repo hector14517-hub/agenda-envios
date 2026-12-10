@@ -94,6 +94,20 @@ object Programador {
         return normal
     }
 
+    /** Horario en que se permite mandar recordatorios automáticos (de 8:00 am a 8:59 pm). */
+    const val HORA_INICIO = 8
+    const val HORA_FIN = 21
+
+    fun horaPermitida(): Boolean = Calendar.getInstance().get(Calendar.HOUR_OF_DAY) in HORA_INICIO until HORA_FIN
+
+    /** Deja el envío para la siguiente hora permitida (hoy o mañana a las 8:00 am). */
+    fun posponer(ctx: Context, alcance: String) {
+        val c = Calendar.getInstance().apply { set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }
+        if (c.get(Calendar.HOUR_OF_DAY) >= HORA_FIN) c.add(Calendar.DAY_OF_MONTH, 1)
+        c.set(Calendar.HOUR_OF_DAY, HORA_INICIO)
+        poner(ctx, c.timeInMillis, pi(ctx, alcance, if (alcance == "manana") 4 else 3))
+    }
+
     fun programar(ctx: Context) {
         val p = Util.prefs(ctx)
         val am = ctx.getSystemService(AlarmManager::class.java)
